@@ -1,7 +1,7 @@
 {
   "uuid": "proxilens-polkit-hotkey@local",
   "name": "ProxiLens Polkit Hotkey",
-  "description": "Erkennt P ohne Enter im ProxiLens-Polkit-Dialog und schaltet auf Ubuntu-Passwort um.",
+  "description": "Wählt Duo im ProxiLens-Polkit-Dialog automatisch; P wählt während der kurzen Startfrist das Ubuntu-Passwort.",
   "version": 1,
   "shell-version": [
     "50"

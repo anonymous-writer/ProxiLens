@@ -194,18 +194,19 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, cons
         fd = connect_policy(service, user);
         if (fd < 0) return PAM_AUTH_ERR;
 
-        char note[] = "ProxiLens: Duo Push wird gestartet. P = Ubuntu-Passwort; Enter = auf Duo warten.";
+        char note[] = "ProxiLens: Duo Push gestartet. P innerhalb von 2,5 Sekunden fuer Ubuntu-Passwort; sonst wird Duo automatisch abgewartet.";
         (void)converse(pamh, PAM_TEXT_INFO, note, NULL);
 
         char *choice = NULL;
         int rc = converse(pamh, PAM_PROMPT_ECHO_ON,
-            "ProxiLens: P = Ubuntu-Passwort; Enter = auf Duo warten: ", &choice);
+            "ProxiLens: P = Ubuntu-Passwort (2,5 Sekunden); sonst Duo automatisch: ", &choice);
         if (rc != PAM_SUCCESS || !choice) {
             close(fd);
             return PAM_AUTH_ERR;
         }
         int manual = (choice[0] == 'p' || choice[0] == 'P') && choice[1] == '\0';
-        int wait_duo = choice[0] == '\0' || (choice[0] == 'd' || choice[0] == 'D') && choice[1] == '\0';
+        int wait_duo = (choice[0] == '\0') ||
+                       ((choice[0] == 'd' || choice[0] == 'D') && choice[1] == '\0');
         size_t choice_len = strlen(choice);
         memset(choice, 0, choice_len);
         free(choice);

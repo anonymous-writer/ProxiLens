@@ -360,24 +360,33 @@ func handle(c *net.UnixConn, cfg config) {
 		cancel()
 	}()
 
-	// Start Duo before acknowledging readiness. PAM waits for READY before it
-	// displays the Polkit choice prompt, guaranteeing that the push is already
-	// in flight when the user sees the prompt.
-	result := make(chan error, 1)
-	go func() { result <- dc.Push(ctx, nil) }()
+	// For Polkit, acknowledge readiness only from Duo's progress callback.
+	// Config.Push invokes that callback after the /auth/v2/auth request has
+	// succeeded and a transaction ID has been received. Sending READY merely
+	// after starting a goroutine would race the HTTP request and could expose
+	// the password/Duo choice before Duo had accepted the push.
+	var progress func(string)
 	if service == "polkit-1" {
-		if _, err = c.Write([]byte("READY\n")); err != nil {
-			cancel()
-			return
+		progress = func(message string) {
+			if _, writeErr := c.Write([]byte("READY\n")); writeErr != nil {
+				log.Printf("Polkit-READY konnte nicht gesendet werden: %v", writeErr)
+				cancel()
+				return
+			}
+			log.Printf("Duo-Transaktion für Polkit angenommen: %s", message)
 		}
 	}
-	if err = <-result; err != nil {
+	if err = dc.Push(ctx, progress); err != nil {
 		if !errors.Is(err, context.Canceled) {
-			log.Printf("Duo-Push fehlgeschlagen: %v", err)
+			log.Printf("Duo-Push fehlgeschlagen (%s): %v", service, err)
 		}
 		return
 	}
-	_, _ = c.Write([]byte("ALLOW\n"))
+	if _, err = c.Write([]byte("ALLOW\n")); err != nil {
+		log.Printf("ALLOW konnte nicht an %s gesendet werden: %v", service, err)
+		return
+	}
+	log.Printf("Duo-Authentifizierung erfolgreich; ALLOW an %s gesendet", service)
 }
 func main() {
 	if os.Geteuid() != 0 {
