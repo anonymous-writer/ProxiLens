@@ -160,3 +160,11 @@ Siehe `BETA17-GNOME50-POLKIT-HOTKEY.md` für den GNOME-Shell-50-Polkit-Hotkey-Te
 ## Beta20 – Polkit automatic Duo selection
 
 See `BETA20-POLKIT-AUTO-DUO.md`. The GNOME 50 extension submits the existing Duo choice automatically after a 2.5-second grace period. Press `P` during that short period to choose the Ubuntu password instead. After the grace period, PAM waits for the Duo result without further keyboard input.
+
+
+## Debian package: GNOME 50 Polkit hotkey
+
+The Debian package now ships `proxilens-polkit-hotkey@local` system-wide under
+`/usr/share/gnome-shell/extensions/`. Enable it for the current desktop user
+with `gnome-extensions enable proxilens-polkit-hotkey@local`, then log out and
+back in under Wayland. See `BETA21-DEB-GNOME50.md`.
