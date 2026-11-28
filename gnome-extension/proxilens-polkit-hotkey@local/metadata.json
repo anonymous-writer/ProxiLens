@@ -1,0 +1,9 @@
+{
+  "uuid": "proxilens-polkit-hotkey@local",
+  "name": "ProxiLens Polkit Hotkey",
+  "description": "Erkennt P ohne Enter im ProxiLens-Polkit-Dialog und schaltet auf Ubuntu-Passwort um.",
+  "version": 1,
+  "shell-version": [
+    "50"
+  ]
+}

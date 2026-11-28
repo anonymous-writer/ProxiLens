@@ -350,8 +350,31 @@ func handle(c *net.UnixConn, cfg config) {
 	dc := duo.Config{IKey: cfg.IKey, SKey: cfg.SKey, Host: cfg.Host, Username: cfg.DuoUser, PushType: cfg.PushType}
 	ctx, cancel := context.WithTimeout(context.Background(), 95*time.Second)
 	defer cancel()
-	if err = dc.Push(ctx, nil); err != nil {
-		log.Printf("Duo-Push fehlgeschlagen: %v", err)
+
+	// PAM closes this authenticated peer connection when the user chooses
+	// the Ubuntu-password fallback. Observe EOF concurrently with Duo polling
+	// so the remote Duo transaction is cancelled instead of running to timeout.
+	go func() {
+		var probe [1]byte
+		_, _ = c.Read(probe[:])
+		cancel()
+	}()
+
+	// Start Duo before acknowledging readiness. PAM waits for READY before it
+	// displays the Polkit choice prompt, guaranteeing that the push is already
+	// in flight when the user sees the prompt.
+	result := make(chan error, 1)
+	go func() { result <- dc.Push(ctx, nil) }()
+	if service == "polkit-1" {
+		if _, err = c.Write([]byte("READY\n")); err != nil {
+			cancel()
+			return
+		}
+	}
+	if err = <-result; err != nil {
+		if !errors.Is(err, context.Canceled) {
+			log.Printf("Duo-Push fehlgeschlagen: %v", err)
+		}
 		return
 	}
 	_, _ = c.Write([]byte("ALLOW\n"))

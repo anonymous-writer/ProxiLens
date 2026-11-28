@@ -74,6 +74,27 @@ static int connect_policy(const char *service, const char *user) {
         sent += (size_t)w;
     }
     memset(req, 0, sizeof(req));
+
+    /* Polkit waits for an explicit broker-ready handshake so its dialog is
+     * not shown until the Duo request has been launched. Keep the established
+     * sudo socket protocol unchanged. */
+    if (strcmp(service, "polkit-1") == 0) {
+        char ready[6] = {0};
+        size_t got = 0;
+        while (got < sizeof(ready)) {
+            ssize_t r = read(fd, ready + got, sizeof(ready) - got);
+            if (r < 0 && errno == EINTR) continue;
+            if (r <= 0) {
+                close(fd);
+                return -1;
+            }
+            got += (size_t)r;
+        }
+        if (memcmp(ready, "READY\n", 6) != 0) {
+            close(fd);
+            return -1;
+        }
+    }
     return fd;
 }
 
@@ -156,30 +177,66 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, cons
         !user || !*user || strlen(user) >= MAX_USER)
         return PAM_AUTH_ERR;
 
-    /* Keep the previously working Polkit conversation exactly unchanged. */
+    /* Keep the already-working sudo immediate-TTY path unchanged. */
     if (strcmp(service, "sudo") == 0) {
         int immediate = sudo_immediate_tty(pamh, user);
         if (immediate != PAM_IGNORE) return immediate;
     }
 
-    char *choice = NULL;
-    int rc = converse(pamh, PAM_PROMPT_ECHO_ON,
-        "ProxiLens: [D]uo Push (Standard) oder [P] Ubuntu-Passwort (manuell waehlen)? ", &choice);
-    if (rc != PAM_SUCCESS || !choice) return PAM_AUTH_ERR;
-    int manual = (choice[0] == 'p' || choice[0] == 'P') && choice[1] == '\0';
-    int duo = (choice[0] == '\0' || choice[0] == 'd' || choice[0] == 'D') &&
-              choice[1] == '\0';
-    size_t choice_len = strlen(choice);
-    memset(choice, 0, choice_len);
-    free(choice);
-    if (manual) return PAM_IGNORE;
-    if (!duo) return PAM_AUTH_ERR;
+    int fd = -1;
+    if (strcmp(service, "polkit-1") == 0) {
+        /*
+         * Open the broker socket first. The policy daemon starts Duo as soon
+         * as it has authenticated this peer and read the request. Only then
+         * show the choice prompt, so the push is already underway while the
+         * GNOME Shell agent displays it.
+         */
+        fd = connect_policy(service, user);
+        if (fd < 0) return PAM_AUTH_ERR;
 
-    char note[] = "ProxiLens: Duo Push wird angefordert. Bitte am Smartphone bestaetigen.";
-    (void)converse(pamh, PAM_TEXT_INFO, note, NULL);
+        char note[] = "ProxiLens: Duo Push wird gestartet. P = Ubuntu-Passwort; Enter = auf Duo warten.";
+        (void)converse(pamh, PAM_TEXT_INFO, note, NULL);
 
-    int fd = connect_policy(service, user);
-    if (fd < 0) return PAM_AUTH_ERR;
+        char *choice = NULL;
+        int rc = converse(pamh, PAM_PROMPT_ECHO_ON,
+            "ProxiLens: P = Ubuntu-Passwort; Enter = auf Duo warten: ", &choice);
+        if (rc != PAM_SUCCESS || !choice) {
+            close(fd);
+            return PAM_AUTH_ERR;
+        }
+        int manual = (choice[0] == 'p' || choice[0] == 'P') && choice[1] == '\0';
+        int wait_duo = choice[0] == '\0' || (choice[0] == 'd' || choice[0] == 'D') && choice[1] == '\0';
+        size_t choice_len = strlen(choice);
+        memset(choice, 0, choice_len);
+        free(choice);
+        if (manual) {
+            close(fd); /* policy daemon detects disconnect and cancels Duo */
+            return PAM_IGNORE;
+        }
+        if (!wait_duo) {
+            close(fd);
+            return PAM_AUTH_ERR;
+        }
+    } else {
+        /* sudo fallback path retained for systems without a controlling TTY. */
+        char *choice = NULL;
+        int rc = converse(pamh, PAM_PROMPT_ECHO_ON,
+            "ProxiLens: [D]uo Push (Standard) oder [P] Ubuntu-Passwort (manuell waehlen)? ", &choice);
+        if (rc != PAM_SUCCESS || !choice) return PAM_AUTH_ERR;
+        int manual = (choice[0] == 'p' || choice[0] == 'P') && choice[1] == '\0';
+        int duo = (choice[0] == '\0' || choice[0] == 'd' || choice[0] == 'D') &&
+                  choice[1] == '\0';
+        size_t choice_len = strlen(choice);
+        memset(choice, 0, choice_len);
+        free(choice);
+        if (manual) return PAM_IGNORE;
+        if (!duo) return PAM_AUTH_ERR;
+        char note[] = "ProxiLens: Duo Push wird angefordert. Bitte am Smartphone bestaetigen.";
+        (void)converse(pamh, PAM_TEXT_INFO, note, NULL);
+        fd = connect_policy(service, user);
+        if (fd < 0) return PAM_AUTH_ERR;
+    }
+
     char answer[16] = {0};
     size_t received = 0;
     while (received < sizeof(answer) - 1) {
