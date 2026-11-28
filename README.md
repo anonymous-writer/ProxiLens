@@ -179,3 +179,10 @@ The Debian package ships both GNOME Shell 50 extensions:
 After installing the DEB, run as the desktop user:
 `/usr/libexec/proxilens/scripts/install-gnome-extensions.sh`
 Then log out and back in under Wayland. See `BETA22-GNOME-EXTENSIONS-DEB.md`.
+
+
+## Beta23 GUI
+
+The settings GUI now manages the lock-screen Duo extension and the Polkit
+auto-Duo extension independently, with separate status, install/enable and
+remove controls. See `BETA23-GUI-BOTH-GNOME-EXTENSIONS.md`.

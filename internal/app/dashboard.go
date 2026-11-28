@@ -364,11 +364,15 @@ func Run() error {
 		integrationActions,
 	))
 
-	// GNOME unlock integration: user-session extension and independent wake agent.
+	// GNOME integrations: lock-screen Duo button, Polkit auto-Duo hotkey and wake agent.
 	gnomeInstallStatus := widget.NewLabel(i18n.Translations(lang)["gnomeChecking"])
+	polkitExtensionStatus := widget.NewLabel(i18n.Translations(lang)["gnomeChecking"])
 	wakeInstallStatus := widget.NewLabel(i18n.Translations(lang)["serviceChecking"])
-	gnomeInstallButton := widget.NewButton(i18n.Translations(lang)["gnomeInstall"], nil)
-	gnomeRemoveButton := widget.NewButton("GNOME-Erweiterung entfernen", nil)
+
+	gnomeInstallButton := widget.NewButton("Sperrbildschirm-Erweiterung installieren", nil)
+	gnomeRemoveButton := widget.NewButton("Sperrbildschirm-Erweiterung entfernen", nil)
+	polkitExtensionInstallButton := widget.NewButton("Polkit-Erweiterung installieren", nil)
+	polkitExtensionRemoveButton := widget.NewButton("Polkit-Erweiterung entfernen", nil)
 	wakeInstallButton := widget.NewButton("Wake-Agent installieren", nil)
 	wakeRemoveButton := widget.NewButton("Wake-Agent entfernen", nil)
 
@@ -405,35 +409,20 @@ func Run() error {
 		}, w)
 	}
 
+	var refreshGNOMEStatus func()
 	var refreshWakeStatus func()
+
 	gnomeInstallButton.OnTapped = func() {
-		// If installed but disabled, enable it without reinstalling.
-		installed := false
-		for _, dir := range []string{
-			filepath.Join("/usr/share/gnome-shell/extensions", "proxilens-input@local"),
-			filepath.Join(os.Getenv("HOME"), ".local/share/gnome-shell/extensions", "proxilens-input@local"),
-		} {
-			if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err == nil {
-				installed = true
-			}
-		}
-		if installed {
-			go func() {
-				cmd := exec.Command("gnome-extensions", "enable", "proxilens-input@local")
-				out, err := cmd.CombinedOutput()
-				fyne.Do(func() {
-					if err != nil {
-						dialog.ShowError(fmt.Errorf("GNOME-Erweiterung konnte nicht aktiviert werden: %v: %s", err, strings.TrimSpace(string(out))), w)
-					}
-					refreshWakeStatus()
-				})
-			}()
-			return
-		}
-		runUserScript("install-gnome-extension.sh", "GNOME-Erweiterung installieren", refreshWakeStatus)
+		runUserScript("install-gnome-extension.sh", "Sperrbildschirm-Erweiterung installieren", refreshGNOMEStatus)
 	}
 	gnomeRemoveButton.OnTapped = func() {
-		runUserScript("uninstall-gnome-extension.sh", "GNOME-Erweiterung entfernen", refreshWakeStatus)
+		runUserScript("uninstall-gnome-extension.sh", "Sperrbildschirm-Erweiterung entfernen", refreshGNOMEStatus)
+	}
+	polkitExtensionInstallButton.OnTapped = func() {
+		runUserScript("install-polkit-hotkey-extension.sh", "Polkit-Erweiterung installieren", refreshGNOMEStatus)
+	}
+	polkitExtensionRemoveButton.OnTapped = func() {
+		runUserScript("uninstall-polkit-hotkey-extension.sh", "Polkit-Erweiterung entfernen", refreshGNOMEStatus)
 	}
 	wakeInstallButton.OnTapped = func() {
 		runUserScript("install-wake-agent.sh", "Wake-Agent installieren", refreshWakeStatus)
@@ -441,45 +430,100 @@ func Run() error {
 	wakeRemoveButton.OnTapped = func() {
 		runUserScript("uninstall-wake-agent.sh", "Wake-Agent entfernen", refreshWakeStatus)
 	}
+
+	refreshGNOMEStatus = func() {
+		go func() {
+			type extensionState struct {
+				installed bool
+				enabled   bool
+			}
+			checkExtension := func(uuid string) extensionState {
+				state := extensionState{}
+				for _, dir := range []string{
+					filepath.Join("/usr/share/gnome-shell/extensions", uuid),
+					filepath.Join(os.Getenv("HOME"), ".local/share/gnome-shell/extensions", uuid),
+				} {
+					if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err == nil {
+						state.installed = true
+					}
+				}
+				out, _ := exec.Command("gnome-extensions", "list", "--enabled").CombinedOutput()
+				for _, id := range strings.Split(string(out), "\n") {
+					if strings.TrimSpace(id) == uuid {
+						state.enabled = true
+					}
+				}
+				return state
+			}
+			lockScreen := checkExtension("proxilens-input@local")
+			polkitHotkey := checkExtension("proxilens-polkit-hotkey@local")
+			fyne.Do(func() {
+				t := i18n.Translations(lang)
+				setExtensionControls := func(state extensionState, status *widget.Label, install, remove *widget.Button, installLabel string) {
+					switch {
+					case state.installed && state.enabled:
+						status.SetText(t["gnomeEnabled"])
+						install.SetText("Installiert und aktiviert")
+						install.Disable()
+						remove.Enable()
+					case state.installed:
+						status.SetText(t["gnomeInstalledDisabled"])
+						install.SetText("Erweiterung aktivieren")
+						install.Enable()
+						remove.Enable()
+					default:
+						status.SetText(t["notInstalled"])
+						install.SetText(installLabel)
+						install.Enable()
+						remove.Disable()
+					}
+				}
+				setExtensionControls(lockScreen, gnomeInstallStatus, gnomeInstallButton, gnomeRemoveButton, "Sperrbildschirm installieren")
+				setExtensionControls(polkitHotkey, polkitExtensionStatus, polkitExtensionInstallButton, polkitExtensionRemoveButton, "Polkit-Erweiterung installieren")
+			})
+		}()
+	}
+
+	// If an extension is already installed but disabled, enable it directly.
+	enableOrInstallExtension := func(uuid, script, title string, refresh func()) {
+		installed := false
+		for _, dir := range []string{
+			filepath.Join("/usr/share/gnome-shell/extensions", uuid),
+			filepath.Join(os.Getenv("HOME"), ".local/share/gnome-shell/extensions", uuid),
+		} {
+			if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err == nil {
+				installed = true
+			}
+		}
+		if installed {
+			go func() {
+				cmd := exec.Command("gnome-extensions", "enable", uuid)
+				out, err := cmd.CombinedOutput()
+				fyne.Do(func() {
+					if err != nil {
+						dialog.ShowError(fmt.Errorf("GNOME-Erweiterung konnte nicht aktiviert werden: %v: %s", err, strings.TrimSpace(string(out))), w)
+					}
+					refresh()
+				})
+			}()
+			return
+		}
+		runUserScript(script, title, refresh)
+	}
+	gnomeInstallButton.OnTapped = func() {
+		enableOrInstallExtension("proxilens-input@local", "install-gnome-extension.sh", "Sperrbildschirm-Erweiterung installieren", refreshGNOMEStatus)
+	}
+	polkitExtensionInstallButton.OnTapped = func() {
+		enableOrInstallExtension("proxilens-polkit-hotkey@local", "install-polkit-hotkey-extension.sh", "Polkit-Erweiterung installieren", refreshGNOMEStatus)
+	}
+
+	refreshGNOMEStatus()
 	refreshWakeStatus = func() {
 		go func() {
-			const uuid = "proxilens-input@local"
-			extensionInstalled := false
-			for _, dir := range []string{
-				filepath.Join("/usr/share/gnome-shell/extensions", uuid),
-				filepath.Join(os.Getenv("HOME"), ".local/share/gnome-shell/extensions", uuid),
-			} {
-				if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err == nil {
-					extensionInstalled = true
-				}
-			}
-			enabled := false
-			out, _ := exec.Command("gnome-extensions", "list", "--enabled").CombinedOutput()
-			for _, id := range strings.Split(string(out), "\n") {
-				if strings.TrimSpace(id) == uuid {
-					enabled = true
-				}
-			}
 			serviceOut, serviceErr := exec.Command("systemctl", "--user", "is-active", "proxilens-wake-agent.service").CombinedOutput()
 			serviceActive := serviceErr == nil && strings.TrimSpace(string(serviceOut)) == "active"
 			fyne.Do(func() {
 				t := i18n.Translations(lang)
-				if extensionInstalled && enabled {
-					gnomeInstallStatus.SetText(t["gnomeEnabled"])
-					gnomeInstallButton.SetText(t["gnomeEnabled"])
-					gnomeInstallButton.Disable()
-					gnomeRemoveButton.Enable()
-				} else if extensionInstalled {
-					gnomeInstallStatus.SetText(t["gnomeInstalledDisabled"])
-					gnomeInstallButton.SetText(t["gnomeEnable"])
-					gnomeInstallButton.Enable()
-					gnomeRemoveButton.Enable()
-				} else {
-					gnomeInstallStatus.SetText(t["notInstalled"])
-					gnomeInstallButton.SetText(t["gnomeInstall"])
-					gnomeInstallButton.Enable()
-					gnomeRemoveButton.Disable()
-				}
 				if serviceActive {
 					wakeInstallStatus.SetText(t["serviceActive"])
 					wakeInstallButton.Disable()
@@ -487,18 +531,22 @@ func Run() error {
 				} else {
 					wakeInstallStatus.SetText(t["serviceInactive"])
 					wakeInstallButton.Enable()
-					wakeRemoveButton.Enable() // permits cleanup of a partially installed agent
+					wakeRemoveButton.Enable()
 				}
 			})
 		}()
 	}
 	refreshWakeStatus()
+
 	wakeCard := widget.NewCard(
-		"GNOME-Sperrbildschirm & Energiesparmodus",
-		"GNOME-Duo-Schaltfläche und Hintergrunddienst zum Wiederaufnehmen nach Standby/Ruhezustand",
+		"GNOME-Erweiterungen & Energiesparmodus",
+		"Getrennte Verwaltung der Duo-Erweiterungen für Sperrbildschirm und Polkit sowie des Wake-Agenten",
 		container.NewVBox(
-			statusLine("GNOME-Erweiterung", gnomeInstallStatus),
+			statusLine("GNOME-Sperrbildschirm – Duo-Entsperrung", gnomeInstallStatus),
 			container.NewGridWithColumns(2, gnomeInstallButton, gnomeRemoveButton),
+			widget.NewSeparator(),
+			statusLine("GNOME Polkit – Duo-Autowahl", polkitExtensionStatus),
+			container.NewGridWithColumns(2, polkitExtensionInstallButton, polkitExtensionRemoveButton),
 			widget.NewSeparator(),
 			statusLine("ProxiLens Wake-Agent", wakeInstallStatus),
 			container.NewGridWithColumns(2, wakeInstallButton, wakeRemoveButton),
@@ -581,10 +629,16 @@ func Run() error {
 			refreshSession()
 		}
 		refreshIntegrationStatus()
+		if refreshGNOMEStatus != nil {
+			refreshGNOMEStatus()
+		}
 		if refreshWakeStatus != nil {
 			refreshWakeStatus()
 		}
-		gnomeInstallButton.SetText(t["gnomeInstall"])
+		gnomeInstallButton.SetText("Sperrbildschirm installieren")
+		gnomeRemoveButton.SetText("Sperrbildschirm entfernen")
+		polkitExtensionInstallButton.SetText("Polkit-Erweiterung installieren")
+		polkitExtensionRemoveButton.SetText("Polkit-Erweiterung entfernen")
 		if refreshGitHub != nil {
 			githubStatus.SetText(t["githubLoading"])
 			refreshGitHub()
@@ -604,6 +658,8 @@ func Run() error {
 		languageSelect.Refresh()
 		for _, obj := range []fyne.CanvasObject{
 			statusCard, settingsCard, integrationCard, wakeCard, headerRow, footer,
+			gnomeInstallStatus, polkitExtensionStatus, gnomeInstallButton, gnomeRemoveButton,
+			polkitExtensionInstallButton, polkitExtensionRemoveButton, wakeInstallStatus,
 			subtitle, languageSelect, topRight, sessionValue, authValue, duoValue,
 			sessionName, authName, duoName,
 			databaseName, saveButton, saveStatus, checkButton, sudoIntegrationValue, polkitIntegrationValue, policyServiceValue,
@@ -720,6 +776,7 @@ func Run() error {
 		defer ticker.Stop()
 		for range ticker.C {
 			fyne.Do(refreshIntegrationStatus)
+			fyne.Do(refreshGNOMEStatus)
 			fyne.Do(refreshWakeStatus)
 		}
 	}()
