@@ -1,7 +1,7 @@
 {
   "uuid": "proxilens-polkit-hotkey@local",
-  "name": "ProxiLens Polkit Hotkey",
-  "description": "Wählt Duo im ProxiLens-Polkit-Dialog automatisch; P wählt während der kurzen Startfrist das Ubuntu-Passwort.",
+  "name": "ProxiLens Polkit – Duo-Autowahl",
+  "description": "Wählt Duo im ProxiLens-Authentifizierungsdialog automatisch; P wählt während der kurzen Startfrist das Ubuntu-Passwort.",
   "version": 1,
   "shell-version": [
     "50"

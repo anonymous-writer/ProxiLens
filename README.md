@@ -168,3 +168,14 @@ The Debian package now ships `proxilens-polkit-hotkey@local` system-wide under
 `/usr/share/gnome-shell/extensions/`. Enable it for the current desktop user
 with `gnome-extensions enable proxilens-polkit-hotkey@local`, then log out and
 back in under Wayland. See `BETA21-DEB-GNOME50.md`.
+
+
+## GNOME Shell extensions (Beta22)
+
+The Debian package ships both GNOME Shell 50 extensions:
+- `proxilens-input@local` — lock-screen Duo unlock button and status.
+- `proxilens-polkit-hotkey@local` — automatic Duo selection in ProxiLens Polkit prompts.
+
+After installing the DEB, run as the desktop user:
+`/usr/libexec/proxilens/scripts/install-gnome-extensions.sh`
+Then log out and back in under Wayland. See `BETA22-GNOME-EXTENSIONS-DEB.md`.

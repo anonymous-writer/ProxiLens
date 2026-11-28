@@ -73,6 +73,9 @@ jobs:
           dpkg-deb --info "dist/ProxiLens-test-${VERSION}-amd64.deb"
           dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-polkit-hotkey@local/extension.js"
           dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-polkit-hotkey@local/metadata.json"
+          dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-input@local/extension.js"
+          dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-input@local/metadata.json"
+          dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/libexec/proxilens/scripts/install-gnome-extensions.sh"
           dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/libexec/proxilens/scripts/install-polkit-hotkey-extension.sh"
 
       - name: Upload test DEB
