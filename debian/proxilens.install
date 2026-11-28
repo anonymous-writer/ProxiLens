@@ -13,4 +13,5 @@ usr/lib/systemd/system/proxilens-policy.service
 usr/share/applications/proxilens.desktop
 usr/share/icons/hicolor/512x512/apps/proxilens.png
 usr/share/metainfo/proxilens.metainfo.xml
-usr/share/gnome-shell/extensions/proxilens-input@local usr/share/gnome-shell/extensions\nusr/share/gnome-shell/extensions/proxilens-polkit-hotkey@local usr/share/gnome-shell/extensions
+usr/share/gnome-shell/extensions/proxilens-input@local usr/share/gnome-shell/extensions
+usr/share/gnome-shell/extensions/proxilens-polkit-hotkey@local usr/share/gnome-shell/extensions
