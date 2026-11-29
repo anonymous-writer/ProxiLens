@@ -186,3 +186,12 @@ Then log out and back in under Wayland. See `BETA22-GNOME-EXTENSIONS-DEB.md`.
 The settings GUI now manages the lock-screen Duo extension and the Polkit
 auto-Duo extension independently, with separate status, install/enable and
 remove controls. See `BETA23-GUI-BOTH-GNOME-EXTENSIONS.md`.
+
+
+## Beta24 DEB installation fixes
+
+See `BETA24-DEB-INSTALL-FIX.md`. The Polkit GNOME extension now uses GNOME's
+native pack/install registration flow; the GUI invokes the installers instead
+of enabling an unregistered system-wide extension directly. The Polkit PAM
+installer also waits briefly for the policy socket and prints service logs if
+it does not appear.

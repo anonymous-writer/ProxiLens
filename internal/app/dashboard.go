@@ -484,37 +484,16 @@ func Run() error {
 		}()
 	}
 
-	// If an extension is already installed but disabled, enable it directly.
-	enableOrInstallExtension := func(uuid, script, title string, refresh func()) {
-		installed := false
-		for _, dir := range []string{
-			filepath.Join("/usr/share/gnome-shell/extensions", uuid),
-			filepath.Join(os.Getenv("HOME"), ".local/share/gnome-shell/extensions", uuid),
-		} {
-			if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err == nil {
-				installed = true
-			}
-		}
-		if installed {
-			go func() {
-				cmd := exec.Command("gnome-extensions", "enable", uuid)
-				out, err := cmd.CombinedOutput()
-				fyne.Do(func() {
-					if err != nil {
-						dialog.ShowError(fmt.Errorf("GNOME-Erweiterung konnte nicht aktiviert werden: %v: %s", err, strings.TrimSpace(string(out))), w)
-					}
-					refresh()
-				})
-			}()
-			return
-		}
-		runUserScript(script, title, refresh)
-	}
+	// Always use the GNOME-native installer. A system-wide copy installed by
+	// the DEB may not yet be registered in the current Shell session; checking
+	// only metadata.json and calling `gnome-extensions enable` then fails with
+	// "Extension ... does not exist". The installers pack and register a
+	// per-user extension before enabling it.
 	gnomeInstallButton.OnTapped = func() {
-		enableOrInstallExtension("proxilens-input@local", "install-gnome-extension.sh", "Sperrbildschirm-Erweiterung installieren", refreshGNOMEStatus)
+		runUserScript("install-gnome-extension.sh", "Sperrbildschirm-Erweiterung installieren/aktivieren", refreshGNOMEStatus)
 	}
 	polkitExtensionInstallButton.OnTapped = func() {
-		enableOrInstallExtension("proxilens-polkit-hotkey@local", "install-polkit-hotkey-extension.sh", "Polkit-Erweiterung installieren", refreshGNOMEStatus)
+		runUserScript("install-polkit-hotkey-extension.sh", "Polkit-Erweiterung installieren/aktivieren", refreshGNOMEStatus)
 	}
 
 	refreshGNOMEStatus()

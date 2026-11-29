@@ -1,32 +1,48 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 UUID="proxilens-polkit-hotkey@local"
-SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/gnome-extension/${UUID}"
-TARGET_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ ! -f "${ROOT}/go.mod" && -d "${ROOT}/gnome-extension" ]]; then :; fi
+SOURCE="${ROOT}/gnome-extension/${UUID}"
+WORK="$(mktemp -d)"
+PACKAGE="${WORK}/${UUID}.shell-extension.zip"
+TARGET="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
 
-if [[ ! -f "${SOURCE_DIR}/extension.js" || ! -f "${SOURCE_DIR}/metadata.json" ]]; then
-    echo "ProxiLens-Polkit-Erweiterung nicht gefunden: ${SOURCE_DIR}" >&2
-    exit 1
-fi
+log() { printf '[ProxiLens] %s\\n' "$*"; }
+die() { printf '[ProxiLens] ERROR: %s\\n' "$*" >&2; exit 1; }
+trap 'rm -rf -- "$WORK"' EXIT
 
-if ! command -v gnome-extensions >/dev/null 2>&1; then
-    echo "gnome-extensions wurde nicht gefunden. Bitte in einer GNOME-Sitzung ausführen." >&2
-    exit 1
-fi
+command -v gnome-shell >/dev/null 2>&1 || die "GNOME Shell wurde nicht gefunden."
+command -v gnome-extensions >/dev/null 2>&1 || die "gnome-extensions wurde nicht gefunden."
+command -v python3 >/dev/null 2>&1 || die "Python 3 wird benötigt."
 
-shell_version="$(gnome-shell --version 2>/dev/null | awk '{print $3}')"
-if [[ "${shell_version%%.*}" != "50" ]]; then
-    echo "Diese Testversion ist für GNOME Shell 50.x vorgesehen; gefunden: ${shell_version:-unbekannt}" >&2
-    exit 1
-fi
+VERSION="$(gnome-shell --version | awk '{print $3}')"
+[[ "${VERSION%%.*}" == "50" ]] || die "Diese Erweiterung unterstützt GNOME 50.x. Gefunden: ${VERSION:-unbekannt}"
+[[ -d "$SOURCE" && -s "$SOURCE/metadata.json" && -s "$SOURCE/extension.js" ]] || die "Quellordner oder Erweiterungsdateien fehlen: $SOURCE"
 
-mkdir -p "${TARGET_DIR}"
-install -m 0644 "${SOURCE_DIR}/extension.js" "${TARGET_DIR}/extension.js"
-install -m 0644 "${SOURCE_DIR}/metadata.json" "${TARGET_DIR}/metadata.json"
+python3 - "$SOURCE/metadata.json" "$UUID" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    metadata = json.load(f)
+if metadata.get("uuid") != sys.argv[2]:
+    raise SystemExit("UUID in metadata.json stimmt nicht.")
+if "50" not in metadata.get("shell-version", []):
+    raise SystemExit("GNOME 50 ist nicht als unterstützte Version eingetragen.")
+PY
 
-gnome-extensions enable "${UUID}"
+log "Erstelle GNOME-Erweiterungspaket ..."
+gnome-extensions pack "$SOURCE" --force --out-dir="$WORK" ||
+    die "GNOME-Erweiterungspaket konnte nicht erstellt werden."
+[[ -s "$PACKAGE" ]] || die "Das erzeugte Erweiterungspaket fehlt."
+
+log "Installiere und registriere die Erweiterung im Benutzerprofil ..."
+gnome-extensions install --force "$PACKAGE" ||
+    die "GNOME konnte die Polkit-Erweiterung nicht installieren."
+
+[[ -s "$TARGET/metadata.json" ]] || die "GNOME hat die Erweiterung nicht im Benutzerprofil installiert."
+gnome-extensions enable "$UUID" || die "GNOME konnte die Polkit-Erweiterung nicht aktivieren."
+
 echo
-echo "ProxiLens-Polkit-Hotkey wurde für diesen Benutzer installiert und aktiviert."
-echo "Unter Wayland wird die Erweiterung nach Ab- und erneuter Anmeldung geladen."
-echo "Es wurden weder Polkit-Agent noch PAM-Konfiguration systemweit ersetzt."
+echo "ProxiLens Polkit – Duo-Autowahl wurde installiert und aktiviert."
+echo "Unter Wayland bitte abmelden und wieder anmelden."

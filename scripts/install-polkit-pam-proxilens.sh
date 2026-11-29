@@ -77,11 +77,24 @@ systemctl enable --now proxilens-policy.service || {
   exit 5
 }
 systemctl is-active --quiet proxilens-policy.service || {
-  echo "Policy-Dienst ist nicht aktiv." >&2
+  echo "Policy-Dienst ist nicht aktiv. Letzte Dienstmeldungen:" >&2
+  journalctl -u proxilens-policy.service -n 25 --no-pager >&2 || true
   exit 5
 }
 SOCKET=/run/proxilens-policy/auth.sock
-[[ -S "$SOCKET" ]] || { echo "Policy-Socket fehlt." >&2; exit 5; }
+# The daemon creates the runtime directory and binds the socket after systemd
+# reports the service active. Allow a short startup window before failing.
+for _ in $(seq 1 50); do
+  [[ -S "$SOCKET" ]] && break
+  sleep 0.1
+done
+[[ -S "$SOCKET" ]] || {
+  echo "Policy-Socket fehlt: $SOCKET" >&2
+  echo "Dienststatus und letzte Meldungen:" >&2
+  systemctl status proxilens-policy.service --no-pager >&2 || true
+  journalctl -u proxilens-policy.service -n 25 --no-pager >&2 || true
+  exit 5
+}
 [[ $(stat -c '%U:%G:%a' "$SOCKET") == "root:polkitd:660" ]] || {
   echo "Policy-Socket muss root:polkitd mit Modus 660 gehören. Erst den aktualisierten Policy-Dienst installieren und starten." >&2
   exit 5
