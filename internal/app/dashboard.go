@@ -89,7 +89,7 @@ func Run() error {
 		part.TextStyle.Bold = true
 	}
 	title := container.NewHBox(proxiTitle, lensTitle)
-	subtitle := widget.NewLabel("Direkte Duo-Authentifizierung")
+	subtitle := widget.NewLabel(i18n.Translations(lang)["subtitle"])
 	header := container.NewHBox(logoImage, container.NewVBox(title, subtitle))
 	var applyLanguage func(string)
 	var refreshSession func()
@@ -129,7 +129,7 @@ func Run() error {
 	sessionName := boldLabel("GNOME session")
 	authName := boldLabel("Duo API")
 	duoName := boldLabel("Duo")
-	statusCard := widget.NewCard("Systemstatus", "Aktueller Zustand von ProxiLens", container.NewVBox(
+	statusCard := widget.NewCard(i18n.Translations(lang)["statusTitle"], i18n.Translations(lang)["statusSubtitle"], container.NewVBox(
 		container.NewBorder(nil, nil, sessionName, nil, sessionValue),
 		container.NewBorder(nil, nil, authName, nil, authValue),
 		container.NewBorder(nil, nil, duoName, nil, duoValue),
@@ -148,7 +148,7 @@ func Run() error {
 	dbEntry.SetText(dbPath)
 	databaseName := boldLabel("Database file")
 	saveStatus := widget.NewLabel("")
-	saveButton := widget.NewButtonWithIcon("Einstellungen speichern", theme.DocumentSaveIcon(), func() {
+	saveButton := widget.NewButtonWithIcon(i18n.Translations(lang)["saveButton"], theme.DocumentSaveIcon(), func() {
 		newPath := strings.TrimSpace(dbEntry.Text)
 		if newPath == "" {
 			dialog.ShowError(fmt.Errorf("%s", i18n.Translations(lang)["saveErrorDB"]), w)
@@ -195,12 +195,12 @@ func Run() error {
 		authValue.SetText(i18n.Translations(lang)["authConfigured"])
 	})
 	var refreshIntegrationStatus func()
-	syncRootButton := widget.NewButton("Duo-Konfiguration für sudo/Polkit übernehmen", func() {
+	syncRootButton := widget.NewButton(i18n.Translations(lang)["syncRoot"], func() {
 		if _, err := exec.LookPath("/usr/bin/proxilens-duo-sync"); err != nil {
-			dialog.ShowError(fmt.Errorf("Duo-Synchronisierung ist nicht installiert. Bitte ProxiLens-DEB aktualisieren."), w)
+			dialog.ShowError(fmt.Errorf("%s", i18n.Translations(lang)["syncMissing"]), w)
 			return
 		}
-		dialog.ShowConfirm("Systemauthentifizierung", "Die gespeicherten Duo-Zugangsdaten werden geschützt an den Root-Policy-Dienst übertragen. Fortfahren?", func(ok bool) {
+		dialog.ShowConfirm(i18n.Translations(lang)["syncTitle"], i18n.Translations(lang)["syncConfirm"], func(ok bool) {
 			if !ok {
 				return
 			}
@@ -213,7 +213,7 @@ func Run() error {
 						if msg == "" {
 							msg = err.Error()
 						}
-						dialog.ShowError(fmt.Errorf("Duo-Synchronisierung: %s", msg), w)
+						dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["syncError"], msg), w)
 					} else {
 						dialog.ShowInformation("ProxiLens", strings.TrimSpace(string(out)), w)
 					}
@@ -241,17 +241,17 @@ func Run() error {
 		duoKeyHelp,
 		widget.NewSeparator(), container.NewVBox(databaseName, dbEntry), saveButton, syncRootButton, saveStatus,
 	)
-	settingsCard := widget.NewCard("Authentifizierung", "Direkte Duo-Push-Authentifizierung", duoFields)
+	settingsCard := widget.NewCard(i18n.Translations(lang)["authTitle"], i18n.Translations(lang)["authSubtitle"], duoFields)
 
 	// System authentication is provided by the installed PAM module and policy broker.
 	// This screen reports installation state only; it does not trigger authentication tests.
-	sudoIntegrationValue := widget.NewLabel("Status wird geprüft …")
-	polkitIntegrationValue := widget.NewLabel("Status wird geprüft …")
-	policyServiceValue := widget.NewLabel("Status wird geprüft …")
+	sudoIntegrationValue := widget.NewLabel(i18n.Translations(lang)["statusChecking"])
+	polkitIntegrationValue := widget.NewLabel(i18n.Translations(lang)["statusChecking"])
+	policyServiceValue := widget.NewLabel(i18n.Translations(lang)["statusChecking"])
 	integrationCard := widget.NewCard(i18n.Translations(lang)["integrationTitle"], i18n.Translations(lang)["integrationSubtitle"], container.NewVBox(
-		statusLine("sudo (PAM)", sudoIntegrationValue),
-		statusLine("Polkit (PAM)", polkitIntegrationValue),
-		statusLine("ProxiLens Policy-Dienst", policyServiceValue),
+		statusLine(i18n.Translations(lang)["sudoLabel"], sudoIntegrationValue),
+		statusLine(i18n.Translations(lang)["polkitLabel"], polkitIntegrationValue),
+		statusLine(i18n.Translations(lang)["policyLabel"], policyServiceValue),
 		widget.NewLabel(i18n.Translations(lang)["integrationPolicy"]),
 	))
 
@@ -263,8 +263,8 @@ func Run() error {
 			return
 		}
 		dialog.ShowConfirm(
-			"Systemintegration",
-			actionLabel+"? Dafür werden Administratorrechte benötigt. Die sudo- und Polkit-Integrationen werden getrennt verwaltet.",
+			i18n.Translations(lang)["systemIntegration"],
+			fmt.Sprintf(i18n.Translations(lang)["integrationConfirm"], actionLabel),
 			func(confirmed bool) {
 				if !confirmed {
 					return
@@ -282,7 +282,7 @@ func Run() error {
 						} else {
 							msg := strings.TrimSpace(string(output))
 							if msg == "" {
-								msg = actionLabel + " abgeschlossen."
+								msg = fmt.Sprintf(i18n.Translations(lang)["completed"], actionLabel)
 							}
 							dialog.ShowInformation("ProxiLens", msg, w)
 						}
@@ -293,26 +293,26 @@ func Run() error {
 			w,
 		)
 	}
-	sudoInstallButton := widget.NewButton("sudo installieren", func() {
-		runIntegrationScript("install-sudo-pam-proxilens.sh", "sudo-PAM-Integration installieren", refreshIntegrationStatus)
+	sudoInstallButton := widget.NewButton(i18n.Translations(lang)["integrationInstallSudo"], func() {
+		runIntegrationScript("install-sudo-pam-proxilens.sh", i18n.Translations(lang)["sudoActionInstall"], refreshIntegrationStatus)
 	})
-	sudoRemoveButton := widget.NewButton("sudo deinstallieren", func() {
-		runIntegrationScript("remove-sudo-pam-proxilens.sh", "sudo-PAM-Integration entfernen", refreshIntegrationStatus)
+	sudoRemoveButton := widget.NewButton(i18n.Translations(lang)["sudoRemoveButton"], func() {
+		runIntegrationScript("remove-sudo-pam-proxilens.sh", i18n.Translations(lang)["sudoActionRemove"], refreshIntegrationStatus)
 	})
-	polkitInstallButton := widget.NewButton("Polkit installieren", func() {
-		runIntegrationScript("install-polkit-pam-proxilens.sh", "Polkit-PAM-Integration installieren", refreshIntegrationStatus)
+	polkitInstallButton := widget.NewButton(i18n.Translations(lang)["integrationInstallPolkit"], func() {
+		runIntegrationScript("install-polkit-pam-proxilens.sh", i18n.Translations(lang)["polkitActionInstall"], refreshIntegrationStatus)
 	})
-	polkitRemoveButton := widget.NewButton("Polkit deinstallieren", func() {
-		runIntegrationScript("remove-polkit-pam-proxilens.sh", "Polkit-PAM-Integration entfernen", refreshIntegrationStatus)
+	polkitRemoveButton := widget.NewButton(i18n.Translations(lang)["polkitRemoveButton"], func() {
+		runIntegrationScript("remove-polkit-pam-proxilens.sh", i18n.Translations(lang)["polkitActionRemove"], refreshIntegrationStatus)
 	})
 	integrationActions.Add(sudoInstallButton)
 	integrationActions.Add(sudoRemoveButton)
 	integrationActions.Add(polkitInstallButton)
 	integrationActions.Add(polkitRemoveButton)
 	integrationCard.SetContent(container.NewVBox(
-		statusLine("sudo (PAM)", sudoIntegrationValue),
-		statusLine("Polkit (PAM)", polkitIntegrationValue),
-		statusLine("ProxiLens Policy-Dienst", policyServiceValue),
+		statusLine(i18n.Translations(lang)["sudoLabel"], sudoIntegrationValue),
+		statusLine(i18n.Translations(lang)["polkitLabel"], polkitIntegrationValue),
+		statusLine(i18n.Translations(lang)["policyLabel"], policyServiceValue),
 		widget.NewLabel(i18n.Translations(lang)["integrationPolicy"]),
 		widget.NewSeparator(),
 		integrationActions,
@@ -356,9 +356,9 @@ func Run() error {
 	refreshIntegrationStatus()
 
 	integrationCard.SetContent(container.NewVBox(
-		statusLine("sudo (PAM)", sudoIntegrationValue),
-		statusLine("Polkit (PAM)", polkitIntegrationValue),
-		statusLine("ProxiLens Policy-Dienst", policyServiceValue),
+		statusLine(i18n.Translations(lang)["sudoLabel"], sudoIntegrationValue),
+		statusLine(i18n.Translations(lang)["polkitLabel"], polkitIntegrationValue),
+		statusLine(i18n.Translations(lang)["policyLabel"], policyServiceValue),
 		widget.NewLabel(i18n.Translations(lang)["integrationPolicy"]),
 		widget.NewSeparator(),
 		integrationActions,
@@ -369,12 +369,12 @@ func Run() error {
 	polkitExtensionStatus := widget.NewLabel(i18n.Translations(lang)["gnomeChecking"])
 	wakeInstallStatus := widget.NewLabel(i18n.Translations(lang)["serviceChecking"])
 
-	gnomeInstallButton := widget.NewButton("Sperrbildschirm-Erweiterung installieren", nil)
-	gnomeRemoveButton := widget.NewButton("Sperrbildschirm-Erweiterung entfernen", nil)
-	polkitExtensionInstallButton := widget.NewButton("Polkit-Erweiterung installieren", nil)
-	polkitExtensionRemoveButton := widget.NewButton("Polkit-Erweiterung entfernen", nil)
-	wakeInstallButton := widget.NewButton("Wake-Agent installieren", nil)
-	wakeRemoveButton := widget.NewButton("Wake-Agent entfernen", nil)
+	gnomeInstallButton := widget.NewButton(i18n.Translations(lang)["lockInstall"], nil)
+	gnomeRemoveButton := widget.NewButton(i18n.Translations(lang)["lockRemove"], nil)
+	polkitExtensionInstallButton := widget.NewButton(i18n.Translations(lang)["polkitExtInstall"], nil)
+	polkitExtensionRemoveButton := widget.NewButton(i18n.Translations(lang)["polkitExtRemove"], nil)
+	wakeInstallButton := widget.NewButton(i18n.Translations(lang)["wakeInstall"], nil)
+	wakeRemoveButton := widget.NewButton(i18n.Translations(lang)["wakeRemove"], nil)
 
 	runUserScript := func(script, title string, refresh func()) {
 		scriptPath, err := findIntegrationScript(script)
@@ -382,7 +382,7 @@ func Run() error {
 			dialog.ShowError(err, w)
 			return
 		}
-		dialog.ShowConfirm(title, title+"? Der Vorgang wird für deinen Benutzer ausgeführt.", func(ok bool) {
+		dialog.ShowConfirm(title, fmt.Sprintf(i18n.Translations(lang)["userActionConfirm"], title), func(ok bool) {
 			if !ok {
 				return
 			}
@@ -413,22 +413,22 @@ func Run() error {
 	var refreshWakeStatus func()
 
 	gnomeInstallButton.OnTapped = func() {
-		runUserScript("install-gnome-extension.sh", "Sperrbildschirm-Erweiterung installieren", refreshGNOMEStatus)
+		runUserScript("install-gnome-extension.sh", i18n.Translations(lang)["lockInstall"], refreshGNOMEStatus)
 	}
 	gnomeRemoveButton.OnTapped = func() {
-		runUserScript("uninstall-gnome-extension.sh", "Sperrbildschirm-Erweiterung entfernen", refreshGNOMEStatus)
+		runUserScript("uninstall-gnome-extension.sh", i18n.Translations(lang)["lockRemove"], refreshGNOMEStatus)
 	}
 	polkitExtensionInstallButton.OnTapped = func() {
-		runUserScript("install-polkit-hotkey-extension.sh", "Polkit-Erweiterung installieren", refreshGNOMEStatus)
+		runUserScript("install-polkit-hotkey-extension.sh", i18n.Translations(lang)["polkitExtInstall"], refreshGNOMEStatus)
 	}
 	polkitExtensionRemoveButton.OnTapped = func() {
-		runUserScript("uninstall-polkit-hotkey-extension.sh", "Polkit-Erweiterung entfernen", refreshGNOMEStatus)
+		runUserScript("uninstall-polkit-hotkey-extension.sh", i18n.Translations(lang)["polkitExtRemove"], refreshGNOMEStatus)
 	}
 	wakeInstallButton.OnTapped = func() {
-		runUserScript("install-wake-agent.sh", "Wake-Agent installieren", refreshWakeStatus)
+		runUserScript("install-wake-agent.sh", i18n.Translations(lang)["wakeInstallTitle"], refreshWakeStatus)
 	}
 	wakeRemoveButton.OnTapped = func() {
-		runUserScript("uninstall-wake-agent.sh", "Wake-Agent entfernen", refreshWakeStatus)
+		runUserScript("uninstall-wake-agent.sh", i18n.Translations(lang)["wakeRemoveTitle"], refreshWakeStatus)
 	}
 
 	refreshGNOMEStatus = func() {
@@ -463,12 +463,12 @@ func Run() error {
 					switch {
 					case state.installed && state.enabled:
 						status.SetText(t["gnomeEnabled"])
-						install.SetText("Installiert und aktiviert")
+						install.SetText(t["extensionEnabled"])
 						install.Disable()
 						remove.Enable()
 					case state.installed:
 						status.SetText(t["gnomeInstalledDisabled"])
-						install.SetText("Erweiterung aktivieren")
+						install.SetText(t["extensionEnable"])
 						install.Enable()
 						remove.Enable()
 					default:
@@ -478,8 +478,8 @@ func Run() error {
 						remove.Disable()
 					}
 				}
-				setExtensionControls(lockScreen, gnomeInstallStatus, gnomeInstallButton, gnomeRemoveButton, "Sperrbildschirm installieren")
-				setExtensionControls(polkitHotkey, polkitExtensionStatus, polkitExtensionInstallButton, polkitExtensionRemoveButton, "Polkit-Erweiterung installieren")
+				setExtensionControls(lockScreen, gnomeInstallStatus, gnomeInstallButton, gnomeRemoveButton, t["lockInstall"])
+				setExtensionControls(polkitHotkey, polkitExtensionStatus, polkitExtensionInstallButton, polkitExtensionRemoveButton, t["polkitExtInstall"])
 			})
 		}()
 	}
@@ -518,21 +518,21 @@ func Run() error {
 	refreshWakeStatus()
 
 	wakeCard := widget.NewCard(
-		"GNOME-Erweiterungen & Energiesparmodus",
-		"Getrennte Verwaltung der Duo-Erweiterungen für Sperrbildschirm und Polkit sowie des Wake-Agenten",
+		i18n.Translations(lang)["gnomeCardTitle"],
+		i18n.Translations(lang)["gnomeCardSubtitle"],
 		container.NewVBox(
-			statusLine("GNOME-Sperrbildschirm – Duo-Entsperrung", gnomeInstallStatus),
+			statusLine(i18n.Translations(lang)["gnomeLockTitle"], gnomeInstallStatus),
 			container.NewGridWithColumns(2, gnomeInstallButton, gnomeRemoveButton),
 			widget.NewSeparator(),
-			statusLine("GNOME Polkit – Duo-Autowahl", polkitExtensionStatus),
+			statusLine(i18n.Translations(lang)["gnomePolkitTitle"], polkitExtensionStatus),
 			container.NewGridWithColumns(2, polkitExtensionInstallButton, polkitExtensionRemoveButton),
 			widget.NewSeparator(),
-			statusLine("ProxiLens Wake-Agent", wakeInstallStatus),
+			statusLine(i18n.Translations(lang)["wakeAgent"], wakeInstallStatus),
 			container.NewGridWithColumns(2, wakeInstallButton, wakeRemoveButton),
 		),
 	)
 
-	checkButton := widget.NewButtonWithIcon("Verbindung prüfen", theme.ViewRefreshIcon(), func() {
+	checkButton := widget.NewButtonWithIcon(i18n.Translations(lang)["connectionCheck"], theme.ViewRefreshIcon(), func() {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
@@ -549,7 +549,7 @@ func Run() error {
 		}()
 	})
 
-	topRight := widget.NewLabel("Ubuntu · GNOME Wayland")
+	topRight := widget.NewLabel(i18n.Translations(lang)["systemPlatform"])
 	headerRight := container.NewHBox(languageSelect, topRight)
 	headerRow := container.NewBorder(nil, nil, nil, headerRight, header)
 	githubStatus := widget.NewLabel(i18n.Translations(lang)["githubLoading"])
@@ -558,11 +558,11 @@ func Run() error {
 	releasesURL, _ := url.Parse("https://github.com/anonymous-writer/ProxiLens/releases")
 	actionsURL, _ := url.Parse("https://github.com/anonymous-writer/ProxiLens/actions")
 	githubLinks := container.NewHBox(
-		widget.NewHyperlink("GitHub", repoURL),
+		widget.NewHyperlink(i18n.Translations(lang)["github"], repoURL),
 		widget.NewLabel("·"),
-		widget.NewHyperlink("Releases", releasesURL),
+		widget.NewHyperlink(i18n.Translations(lang)["releases"], releasesURL),
 		widget.NewLabel("·"),
-		widget.NewHyperlink("Actions", actionsURL),
+		widget.NewHyperlink(i18n.Translations(lang)["actions"], actionsURL),
 	)
 	// Keep the footer focused on useful GitHub information; the redundant
 	// product/version/status row has been removed.
@@ -577,16 +577,42 @@ func Run() error {
 		statusCard.Title, statusCard.Subtitle = t["statusTitle"], t["statusSubtitle"]
 		settingsCard.Title, settingsCard.Subtitle = t["settingsTitle"], t["settingsSubtitle"]
 		integrationCard.Title, integrationCard.Subtitle = t["integrationTitle"], t["integrationSubtitle"]
+		wakeCard.Title, wakeCard.Subtitle = t["gnomeCardTitle"], t["gnomeCardSubtitle"]
+		integrationCard.SetContent(container.NewVBox(
+			statusLine(t["sudoLabel"], sudoIntegrationValue),
+			statusLine(t["polkitLabel"], polkitIntegrationValue),
+			statusLine(t["policyLabel"], policyServiceValue),
+			widget.NewLabel(t["integrationPolicy"]), widget.NewSeparator(), integrationActions,
+		))
+		wakeCard.SetContent(container.NewVBox(
+			statusLine(t["gnomeLockTitle"], gnomeInstallStatus),
+			container.NewGridWithColumns(2, gnomeInstallButton, gnomeRemoveButton),
+			widget.NewSeparator(),
+			statusLine(t["gnomePolkitTitle"], polkitExtensionStatus),
+			container.NewGridWithColumns(2, polkitExtensionInstallButton, polkitExtensionRemoveButton),
+			widget.NewSeparator(), statusLine(t["wakeAgent"], wakeInstallStatus),
+			container.NewGridWithColumns(2, wakeInstallButton, wakeRemoveButton),
+		))
+		syncRootButton.SetText(t["syncRoot"])
+		gnomeInstallButton.SetText(t["lockInstall"])
+		gnomeRemoveButton.SetText(t["lockRemove"])
+		polkitExtensionInstallButton.SetText(t["polkitExtInstall"])
+		polkitExtensionRemoveButton.SetText(t["polkitExtRemove"])
+		wakeInstallButton.SetText(t["wakeInstall"])
+		wakeRemoveButton.SetText(t["wakeRemove"])
 		sudoInstallButton.SetText(t["integrationInstallSudo"])
 		sudoRemoveButton.SetText(t["integrationRemoveSudo"])
 		polkitInstallButton.SetText(t["integrationInstallPolkit"])
 		polkitRemoveButton.SetText(t["integrationRemovePolkit"])
 		saveButton.SetText(t["save"])
-		checkButton.SetText(t["check"])
+		checkButton.SetText(t["connectionCheck"])
+		sudoRemoveButton.SetText(t["sudoRemoveButton"])
+		polkitRemoveButton.SetText(t["polkitRemoveButton"])
+		saveButton.SetText(t["saveButton"])
 		topRight.SetText(t["topRight"])
 		databaseName.SetText(t["database"])
 		sessionName.SetText(t["session"])
-		authName.SetText("Duo API")
+		authName.SetText(t["duoAPI"])
 		duoName.SetText(t["duo"])
 		duoAuthTitle.SetText(t["duoAuthTitle"])
 		duoIKeyLabel.SetText(t["duoIKey"])
@@ -614,10 +640,6 @@ func Run() error {
 		if refreshWakeStatus != nil {
 			refreshWakeStatus()
 		}
-		gnomeInstallButton.SetText("Sperrbildschirm installieren")
-		gnomeRemoveButton.SetText("Sperrbildschirm entfernen")
-		polkitExtensionInstallButton.SetText("Polkit-Erweiterung installieren")
-		polkitExtensionRemoveButton.SetText("Polkit-Erweiterung entfernen")
 		if refreshGitHub != nil {
 			githubStatus.SetText(t["githubLoading"])
 			refreshGitHub()
@@ -633,12 +655,15 @@ func Run() error {
 		statusCard.Refresh()
 		settingsCard.Refresh()
 		integrationCard.Refresh()
+		wakeCard.Refresh()
+		wakeCard.Refresh()
 		languageSelect.PlaceHolder = t["languageSelectPlaceholder"]
 		languageSelect.Refresh()
 		for _, obj := range []fyne.CanvasObject{
 			statusCard, settingsCard, integrationCard, wakeCard, headerRow, footer,
 			gnomeInstallStatus, polkitExtensionStatus, gnomeInstallButton, gnomeRemoveButton,
 			polkitExtensionInstallButton, polkitExtensionRemoveButton, wakeInstallStatus,
+			syncRootButton, wakeInstallButton, wakeRemoveButton,
 			subtitle, languageSelect, topRight, sessionValue, authValue, duoValue,
 			sessionName, authName, duoName,
 			databaseName, saveButton, saveStatus, checkButton, sudoIntegrationValue, polkitIntegrationValue, policyServiceValue,
