@@ -141,7 +141,11 @@
     "statusChecking": "Status wird geprüft …",
     "saveButton": "Einstellungen speichern",
     "sudoRemoveButton": "sudo deinstallieren",
-    "polkitRemoveButton": "Polkit deinstallieren"
+    "polkitRemoveButton": "Polkit deinstallieren",
+    "actionSucceeded": "%s erfolgreich abgeschlossen.",
+    "actionFailed": "%s fehlgeschlagen: %s",
+    "scriptNotFound": "Installationsskript nicht gefunden: %s",
+    "syncSuccess": "Die Duo-Konfiguration wurde sicher an den Policy-Dienst übertragen."
   },
   "en": {
     "check": "Check connection",
@@ -285,7 +289,11 @@
     "statusChecking": "Checking status …",
     "saveButton": "Save settings",
     "sudoRemoveButton": "Uninstall sudo",
-    "polkitRemoveButton": "Uninstall Polkit"
+    "polkitRemoveButton": "Uninstall Polkit",
+    "actionSucceeded": "%s completed successfully.",
+    "actionFailed": "%s failed: %s",
+    "scriptNotFound": "Installation script not found: %s",
+    "syncSuccess": "The Duo configuration was securely transferred to the policy service."
   },
   "es": {
     "check": "Comprobar conexión",
@@ -429,6 +437,10 @@
     "statusChecking": "Comprobando el estado …",
     "saveButton": "Guardar configuración",
     "sudoRemoveButton": "Desinstalar sudo",
-    "polkitRemoveButton": "Desinstalar Polkit"
+    "polkitRemoveButton": "Desinstalar Polkit",
+    "actionSucceeded": "%s se completó correctamente.",
+    "actionFailed": "Error en %s: %s",
+    "scriptNotFound": "No se encontró el script de instalación: %s",
+    "syncSuccess": "La configuración de Duo se transfirió de forma segura al servicio de políticas."
   }
 }

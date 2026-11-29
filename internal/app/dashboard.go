@@ -215,7 +215,7 @@ func Run() error {
 						}
 						dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["syncError"], msg), w)
 					} else {
-						dialog.ShowInformation("ProxiLens", strings.TrimSpace(string(out)), w)
+						dialog.ShowInformation("ProxiLens", i18n.Translations(lang)["syncSuccess"], w)
 					}
 					if refreshIntegrationStatus != nil {
 						refreshIntegrationStatus()
@@ -259,7 +259,7 @@ func Run() error {
 	runIntegrationScript := func(script, actionLabel string, refresh func()) {
 		scriptPath, findErr := findIntegrationScript(script)
 		if findErr != nil {
-			dialog.ShowError(findErr, w)
+			dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["scriptNotFound"], script), w)
 			return
 		}
 		dialog.ShowConfirm(
@@ -278,13 +278,11 @@ func Run() error {
 							if msg == "" {
 								msg = runErr.Error()
 							}
-							dialog.ShowError(fmt.Errorf("%s: %s", actionLabel, msg), w)
+							dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["actionFailed"], actionLabel, msg), w)
 						} else {
-							msg := strings.TrimSpace(string(output))
-							if msg == "" {
-								msg = fmt.Sprintf(i18n.Translations(lang)["completed"], actionLabel)
-							}
-							dialog.ShowInformation("ProxiLens", msg, w)
+							// Do not display shell-script stdout in the GUI: those diagnostics
+							// are intentionally for terminals and may be in another language.
+							dialog.ShowInformation("ProxiLens", fmt.Sprintf(i18n.Translations(lang)["actionSucceeded"], actionLabel), w)
 						}
 						refresh()
 					})
@@ -379,7 +377,7 @@ func Run() error {
 	runUserScript := func(script, title string, refresh func()) {
 		scriptPath, err := findIntegrationScript(script)
 		if err != nil {
-			dialog.ShowError(err, w)
+			dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["scriptNotFound"], script), w)
 			return
 		}
 		dialog.ShowConfirm(title, fmt.Sprintf(i18n.Translations(lang)["userActionConfirm"], title), func(ok bool) {
@@ -395,13 +393,10 @@ func Run() error {
 						if msg == "" {
 							msg = runErr.Error()
 						}
-						dialog.ShowError(fmt.Errorf("%s: %s", title, msg), w)
+						dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["actionFailed"], title, msg), w)
 					} else {
-						msg := strings.TrimSpace(string(output))
-						if msg == "" {
-							msg = title + " abgeschlossen."
-						}
-						dialog.ShowInformation("ProxiLens", msg, w)
+						// Do not display untranslated shell-script stdout in the GUI.
+						dialog.ShowInformation("ProxiLens", fmt.Sprintf(i18n.Translations(lang)["actionSucceeded"], title), w)
 					}
 					refresh()
 				})
@@ -489,12 +484,6 @@ func Run() error {
 	// only metadata.json and calling `gnome-extensions enable` then fails with
 	// "Extension ... does not exist". The installers pack and register a
 	// per-user extension before enabling it.
-	gnomeInstallButton.OnTapped = func() {
-		runUserScript("install-gnome-extension.sh", "Sperrbildschirm-Erweiterung installieren/aktivieren", refreshGNOMEStatus)
-	}
-	polkitExtensionInstallButton.OnTapped = func() {
-		runUserScript("install-polkit-hotkey-extension.sh", "Polkit-Erweiterung installieren/aktivieren", refreshGNOMEStatus)
-	}
 
 	refreshGNOMEStatus()
 	refreshWakeStatus = func() {
