@@ -195,3 +195,11 @@ native pack/install registration flow; the GUI invokes the installers instead
 of enabling an unregistered system-wide extension directly. The Polkit PAM
 installer also waits briefly for the policy socket and prints service logs if
 it does not appear.
+
+
+## Beta25 systemd fix
+
+The policy service now declares `RuntimeDirectory=proxilens-policy` so systemd
+creates `/run/proxilens-policy` before namespace setup. This fixes service
+startup failures with `status=226/NAMESPACE` when `ReadWritePaths` referenced
+a directory that did not yet exist.

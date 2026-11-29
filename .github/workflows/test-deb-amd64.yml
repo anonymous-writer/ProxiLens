@@ -71,6 +71,9 @@ jobs:
           sha256sum "dist/ProxiLens-test-${VERSION}-amd64.deb" \
             > "dist/ProxiLens-test-${VERSION}-amd64.deb.sha256"
           dpkg-deb --info "dist/ProxiLens-test-${VERSION}-amd64.deb"
+          dpkg-deb --extract "dist/ProxiLens-test-${VERSION}-amd64.deb" /tmp/proxilens-deb-check
+          grep -F "RuntimeDirectory=proxilens-policy" /tmp/proxilens-deb-check/usr/lib/systemd/system/proxilens-policy.service
+          grep -F "RuntimeDirectoryMode=0755" /tmp/proxilens-deb-check/usr/lib/systemd/system/proxilens-policy.service
           dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-polkit-hotkey@local/extension.js"
           dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-polkit-hotkey@local/metadata.json"
           dpkg-deb --contents "dist/ProxiLens-test-${VERSION}-amd64.deb" | grep -F "usr/share/gnome-shell/extensions/proxilens-input@local/extension.js"
