@@ -1,7 +1,7 @@
 {
   "uuid": "proxilens-input@local",
-  "name": "ProxiLens Duo Unlock Button",
-  "description": "Adds a button to the GNOME unlock dialog to request a Duo push through the ProxiLens user agent.",
+  "name": "ProxiLens Bildschirmsperre – Duo-Entsperrung",
+  "description": "Ergänzt den GNOME-Sperrbildschirm um eine Schaltfläche zum Anfordern und Anzeigen des ProxiLens-Duo-Entsperrstatus.",
   "shell-version": [
     "50"
   ],

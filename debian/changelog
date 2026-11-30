@@ -1,3 +1,103 @@
+proxilens (2.1.0~beta10.13) unstable; urgency=medium
+
+  * Detect Polkit integration by its pam_proxilens.so rule, not by the
+    standard Ubuntu /etc/pam.d/polkit-1 file existing.
+  * Preserve and restore the pre-existing local Polkit PAM file when toggling
+    the optional integration from the GUI.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Fri, 27 Nov 2026 22:15:00 +0100
+
+proxilens (2.1.0~beta10.12) unstable; urgency=medium
+
+  * Package the Duo PAM module, sudo/Polkit policy broker, Duo credential
+    synchronizer/import helper, integration scripts, GNOME extension payload,
+    and prebuilt wake agent in the Debian package.
+  * Keep privileged integrations opt-in and prevent package removal while PAM
+    still references the ProxiLens module.
+  * Resolve integration scripts from /usr/libexec/proxilens/scripts.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Fri, 27 Nov 2026 20:00:00 +0100
+
+proxilens (2.1.0~beta9.2) unstable; urgency=medium
+
+  * Harden observation-only policy probe framing and process identity checks.
+  * Add documentation-only PAM integration scaffold; no PAM module or activation.
+
+ -- ProxiLens Development <dev@localhost>  Wed, 25 Nov 2026 23:30:00 +0000
+
+proxilens (2.1.0~beta9.1) unstable; urgency=medium
+
+  * Harden observation-only root policy probe socket permissions, request
+    bounds, connection concurrency, and add policyservice input tests.
+  * Keep authorization disabled; no PAM, Polkit, or sudoers integration.
+
+ -- ProxiLens Development <dev@localhost>  Wed, 25 Nov 2026 23:30:00 +0100
+
+proxilens (2.1.0~beta9) resolute; urgency=medium
+
+  * Add isolated root-owned observation-only policy probe using SO_PEERCRED.
+  * Add logind/cgroup session matching diagnostics; never grants authorization.
+  * Add optional systemd unit and manual install/removal documentation.
+
+ -- ProxiLens Development <dev@localhost>  Wed, 25 Nov 2026 23:30:00 +0100
+
+proxilens (2.1.0~beta8) unstable; urgency=medium
+
+  * Add isolated policy-protocol prototype with bounded request envelopes,
+    peer-identity comparison, nonce replay protection, and focused tests.
+  * Keep privileged service, Duo verification, PAM, Polkit, and sudo integration
+    explicitly out of scope.
+
+ -- ProxiLens Development <dev@localhost>  Wed, 25 Nov 2026 23:10:00 +0000
+
+proxilens (2.1.0~beta7) unstable; urgency=medium
+
+  * Document shared 15-minute, login-session-scoped authorization target for sudo and Polkit.
+  * Specify explicit-only Ubuntu password fallback and cancel behavior.
+  * Define trust boundaries and security gates for a future privileged policy service.
+  * Keep all real system-authentication integration disabled; no PAM, Polkit or sudoers changes.
+
+ -- ProxiLens Development <dev@localhost>  Wed, 25 Nov 2026 22:50:00 +0100
+
+proxilens (2.1.0~beta6) unstable; urgency=medium
+
+  * Run the development grant broker as an independent per-user process.
+  * Route test grant start, status, and revoke through private Unix-socket IPC.
+  * Add an optional systemd user unit; keep all system authentication untouched.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Wed, 25 Nov 2026 22:30:00 +0100
+
+proxilens (2.1.0~beta4) unstable; urgency=medium
+
+  * Create a safe development package containing only the desktop UI.
+  * Exclude legacy PAM module, privileged helper, wake agent and GNOME extension.
+  * Add direct Duo Push diagnostics and an in-memory-only 15-minute grant simulation.
+  * Explicitly keep sudo, PAM and Polkit integration disabled.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Wed, 25 Nov 2026 21:40:00 +0100
+
+proxilens (2.1.0~beta2) unstable; urgency=medium
+
+  * Add interactive PAM Duo-first authentication with explicit Ubuntu-password
+    fallback and abort choice for sudo and Polkit.
+  * Preserve the shared session-scoped Duo grant and existing Polkit network
+    sandbox drop-in.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Tue, 25 Nov 2026 06:45:00 +0100
+
+proxilens (2.1.0-2) unstable; urgency=medium
+
+  * Add passwordless Duo-only sudo authentication with a session-scoped grant.
+  * Preserve password authentication for other local users and restore PAM on disable.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Tue, 24 Nov 2026 20:30:00 +0100
+
+proxilens (2.1.0-1) unstable; urgency=medium
+
+  * Add optional Duo-protected sudo authentication with a configurable approval window.
+
+ -- ProxiLens Maintainers <maintainers@example.invalid>  Tue, 24 Nov 2026 09:00:00 +0100
+
 proxilens (1.0.0-1) unstable; urgency=medium
 
   * Initial Debian package with UI, user wake agent and system-wide GNOME extension.

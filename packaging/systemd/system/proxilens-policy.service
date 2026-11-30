@@ -1,0 +1,32 @@
+[Unit]
+Description=ProxiLens Duo authorization broker for sudo and Polkit PAM
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/libexec/proxilens/proxilens-policy
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+UMask=0077
+PrivateTmp=true
+# Create the runtime directory before systemd applies the mount namespace.
+# ReadWritePaths alone does not create missing paths and causes status=226/NAMESPACE.
+RuntimeDirectory=proxilens-policy
+RuntimeDirectoryMode=0755
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run/proxilens-policy
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

@@ -38,7 +38,8 @@ jobs:
             xorg-dev \
             libwayland-dev \
             libxkbcommon-dev \
-            wayland-protocols
+            wayland-protocols \
+            libpam0g-dev
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -62,7 +63,6 @@ jobs:
 
           COMMIT="$(git rev-parse HEAD)"
           BUILD_LDFLAGS="-s -w -X github.com/local/proxilens/internal/buildinfo.Version=${VERSION} -X github.com/local/proxilens/internal/buildinfo.Commit=${COMMIT} -X github.com/local/proxilens/internal/buildinfo.BuildKind=Release"
-          go build -trimpath -ldflags="-s -w" -o dist/proxilens/proxilens-wake-agent ./cmd/proxilens-wake-agent
           go build -trimpath -ldflags="${BUILD_LDFLAGS}" -o dist/proxilens/proxilens-ui .
 
           cp README.md dist/proxilens/
@@ -87,7 +87,7 @@ jobs:
 
           # Build the Debian package from the same architecture-specific runner.
           sudo apt-get update
-          sudo apt-get install -y debhelper dpkg-dev
+          sudo apt-get install -y debhelper dpkg-dev libpam0g-dev
           dpkg-buildpackage -us -uc -b -d
           cp "../proxilens_${DEB_VERSION}-1_$(dpkg --print-architecture).deb" "dist/ProxiLens-${VERSION}-linux-${{ matrix.arch }}.deb"
           sha256sum "dist/ProxiLens-${VERSION}-linux-${{ matrix.arch }}.deb" > "dist/ProxiLens-${VERSION}-linux-${{ matrix.arch }}.deb.sha256"

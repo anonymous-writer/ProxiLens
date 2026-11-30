@@ -1,14 +1,13 @@
 package app
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/color"
 	"image/png"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -90,7 +89,7 @@ func Run() error {
 		part.TextStyle.Bold = true
 	}
 	title := container.NewHBox(proxiTitle, lensTitle)
-	subtitle := widget.NewLabel("Direkte Duo-Authentifizierung")
+	subtitle := widget.NewLabel(i18n.Translations(lang)["subtitle"])
 	header := container.NewHBox(logoImage, container.NewVBox(title, subtitle))
 	var applyLanguage func(string)
 	var refreshSession func()
@@ -130,7 +129,7 @@ func Run() error {
 	sessionName := boldLabel("GNOME session")
 	authName := boldLabel("Duo API")
 	duoName := boldLabel("Duo")
-	statusCard := widget.NewCard("Systemstatus", "Aktueller Zustand von ProxiLens", container.NewVBox(
+	statusCard := widget.NewCard(i18n.Translations(lang)["statusTitle"], i18n.Translations(lang)["statusSubtitle"], container.NewVBox(
 		container.NewBorder(nil, nil, sessionName, nil, sessionValue),
 		container.NewBorder(nil, nil, authName, nil, authValue),
 		container.NewBorder(nil, nil, duoName, nil, duoValue),
@@ -149,7 +148,7 @@ func Run() error {
 	dbEntry.SetText(dbPath)
 	databaseName := boldLabel("Database file")
 	saveStatus := widget.NewLabel("")
-	saveButton := widget.NewButtonWithIcon("Einstellungen speichern", theme.DocumentSaveIcon(), func() {
+	saveButton := widget.NewButtonWithIcon(i18n.Translations(lang)["saveButton"], theme.DocumentSaveIcon(), func() {
 		newPath := strings.TrimSpace(dbEntry.Text)
 		if newPath == "" {
 			dialog.ShowError(fmt.Errorf("%s", i18n.Translations(lang)["saveErrorDB"]), w)
@@ -195,6 +194,36 @@ func Run() error {
 		saveStatus.SetText(i18n.Translations(lang)["saved"])
 		authValue.SetText(i18n.Translations(lang)["authConfigured"])
 	})
+	var refreshIntegrationStatus func()
+	syncRootButton := widget.NewButton(i18n.Translations(lang)["syncRoot"], func() {
+		if _, err := exec.LookPath("/usr/bin/proxilens-duo-sync"); err != nil {
+			dialog.ShowError(fmt.Errorf("%s", i18n.Translations(lang)["syncMissing"]), w)
+			return
+		}
+		dialog.ShowConfirm(i18n.Translations(lang)["syncTitle"], i18n.Translations(lang)["syncConfirm"], func(ok bool) {
+			if !ok {
+				return
+			}
+			go func() {
+				cmd := exec.Command("/usr/bin/proxilens-duo-sync", "--db", dbPath)
+				out, err := cmd.CombinedOutput()
+				fyne.Do(func() {
+					if err != nil {
+						msg := strings.TrimSpace(string(out))
+						if msg == "" {
+							msg = err.Error()
+						}
+						dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["syncError"], msg), w)
+					} else {
+						dialog.ShowInformation("ProxiLens", i18n.Translations(lang)["syncSuccess"], w)
+					}
+					if refreshIntegrationStatus != nil {
+						refreshIntegrationStatus()
+					}
+				})
+			}()
+		}, w)
+	})
 	duoAuthTitle := widget.NewLabelWithStyle(i18n.Translations(lang)["duoAuthTitle"], fyne.TextAlignLeading, fyne.TextStyle{Bold: true})
 	duoIKeyLabel, duoSKeyLabel := widget.NewLabel(i18n.Translations(lang)["duoIKey"]), widget.NewLabel(i18n.Translations(lang)["duoSKey"])
 	duoHostLabel, duoUsernameLabel := widget.NewLabel(i18n.Translations(lang)["duoHost"]), widget.NewLabel(i18n.Translations(lang)["duoUsername"])
@@ -210,10 +239,289 @@ func Run() error {
 		widget.NewSeparator(), pushTextTitle,
 		pushTextLabel, pushTypeEntry,
 		duoKeyHelp,
-		widget.NewSeparator(), container.NewVBox(databaseName, dbEntry), saveButton, saveStatus,
+		widget.NewSeparator(), container.NewVBox(databaseName, dbEntry), saveButton, syncRootButton, saveStatus,
 	)
-	settingsCard := widget.NewCard("Authentifizierung", "Direkte Duo-Push-Authentifizierung", duoFields)
-	checkButton := widget.NewButtonWithIcon("Verbindung prüfen", theme.ViewRefreshIcon(), func() {
+	settingsCard := widget.NewCard(i18n.Translations(lang)["authTitle"], i18n.Translations(lang)["authSubtitle"], duoFields)
+
+	// System authentication is provided by the installed PAM module and policy broker.
+	// This screen reports installation state only; it does not trigger authentication tests.
+	sudoIntegrationValue := widget.NewLabel(i18n.Translations(lang)["statusChecking"])
+	polkitIntegrationValue := widget.NewLabel(i18n.Translations(lang)["statusChecking"])
+	policyServiceValue := widget.NewLabel(i18n.Translations(lang)["statusChecking"])
+	integrationCard := widget.NewCard(i18n.Translations(lang)["integrationTitle"], i18n.Translations(lang)["integrationSubtitle"], container.NewVBox(
+		statusLine(i18n.Translations(lang)["sudoLabel"], sudoIntegrationValue),
+		statusLine(i18n.Translations(lang)["polkitLabel"], polkitIntegrationValue),
+		statusLine(i18n.Translations(lang)["policyLabel"], policyServiceValue),
+		widget.NewLabel(i18n.Translations(lang)["integrationPolicy"]),
+	))
+
+	integrationActions := container.NewGridWithColumns(2)
+	runIntegrationScript := func(script, actionLabel string, refresh func()) {
+		scriptPath, findErr := findIntegrationScript(script)
+		if findErr != nil {
+			dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["scriptNotFound"], script), w)
+			return
+		}
+		dialog.ShowConfirm(
+			i18n.Translations(lang)["systemIntegration"],
+			fmt.Sprintf(i18n.Translations(lang)["integrationConfirm"], actionLabel),
+			func(confirmed bool) {
+				if !confirmed {
+					return
+				}
+				go func() {
+					cmd := exec.Command("pkexec", "/bin/bash", scriptPath)
+					output, runErr := cmd.CombinedOutput()
+					fyne.Do(func() {
+						if runErr != nil {
+							msg := strings.TrimSpace(string(output))
+							if msg == "" {
+								msg = runErr.Error()
+							}
+							dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["actionFailed"], actionLabel, msg), w)
+						} else {
+							// Do not display shell-script stdout in the GUI: those diagnostics
+							// are intentionally for terminals and may be in another language.
+							dialog.ShowInformation("ProxiLens", fmt.Sprintf(i18n.Translations(lang)["actionSucceeded"], actionLabel), w)
+						}
+						refresh()
+					})
+				}()
+			},
+			w,
+		)
+	}
+	sudoInstallButton := widget.NewButton(i18n.Translations(lang)["integrationInstallSudo"], func() {
+		runIntegrationScript("install-sudo-pam-proxilens.sh", i18n.Translations(lang)["sudoActionInstall"], refreshIntegrationStatus)
+	})
+	sudoRemoveButton := widget.NewButton(i18n.Translations(lang)["sudoRemoveButton"], func() {
+		runIntegrationScript("remove-sudo-pam-proxilens.sh", i18n.Translations(lang)["sudoActionRemove"], refreshIntegrationStatus)
+	})
+	polkitInstallButton := widget.NewButton(i18n.Translations(lang)["integrationInstallPolkit"], func() {
+		runIntegrationScript("install-polkit-pam-proxilens.sh", i18n.Translations(lang)["polkitActionInstall"], refreshIntegrationStatus)
+	})
+	polkitRemoveButton := widget.NewButton(i18n.Translations(lang)["polkitRemoveButton"], func() {
+		runIntegrationScript("remove-polkit-pam-proxilens.sh", i18n.Translations(lang)["polkitActionRemove"], refreshIntegrationStatus)
+	})
+	integrationActions.Add(sudoInstallButton)
+	integrationActions.Add(sudoRemoveButton)
+	integrationActions.Add(polkitInstallButton)
+	integrationActions.Add(polkitRemoveButton)
+	integrationCard.SetContent(container.NewVBox(
+		statusLine(i18n.Translations(lang)["sudoLabel"], sudoIntegrationValue),
+		statusLine(i18n.Translations(lang)["polkitLabel"], polkitIntegrationValue),
+		statusLine(i18n.Translations(lang)["policyLabel"], policyServiceValue),
+		widget.NewLabel(i18n.Translations(lang)["integrationPolicy"]),
+		widget.NewSeparator(),
+		integrationActions,
+	))
+
+	refreshIntegrationStatus = func() {
+		readable := func(path string) bool {
+			b, err := os.ReadFile(path)
+			return err == nil && strings.Contains(string(b), "pam_proxilens.so")
+		}
+		serviceOut, serviceErr := exec.Command("systemctl", "is-active", "proxilens-policy.service").CombinedOutput()
+		serviceActive := serviceErr == nil && strings.TrimSpace(string(serviceOut)) == "active"
+		sudoInstalled := readable("/etc/pam.d/sudo")
+		// /etc/pam.d/polkit-1 normally exists on Ubuntu even when the optional
+		// ProxiLens integration is disabled. Detect the actual PAM module entry.
+		polkitInstalled := readable("/etc/pam.d/polkit-1")
+		if sudoInstalled {
+			sudoIntegrationValue.SetText(i18n.Translations(lang)["integrationEnabled"])
+			sudoInstallButton.Disable()
+			sudoRemoveButton.Enable()
+		} else {
+			sudoIntegrationValue.SetText(i18n.Translations(lang)["integrationUnknown"])
+			sudoInstallButton.Enable()
+			sudoRemoveButton.Disable()
+		}
+		if polkitInstalled {
+			polkitIntegrationValue.SetText(i18n.Translations(lang)["integrationEnabled"])
+			polkitInstallButton.Disable()
+			polkitRemoveButton.Enable()
+		} else {
+			polkitIntegrationValue.SetText(i18n.Translations(lang)["integrationUnknown"])
+			polkitInstallButton.Enable()
+			polkitRemoveButton.Disable()
+		}
+		if serviceActive {
+			policyServiceValue.SetText(i18n.Translations(lang)["policyServiceActive"])
+		} else {
+			policyServiceValue.SetText(i18n.Translations(lang)["policyServiceInactive"])
+		}
+	}
+	refreshIntegrationStatus()
+
+	integrationCard.SetContent(container.NewVBox(
+		statusLine(i18n.Translations(lang)["sudoLabel"], sudoIntegrationValue),
+		statusLine(i18n.Translations(lang)["polkitLabel"], polkitIntegrationValue),
+		statusLine(i18n.Translations(lang)["policyLabel"], policyServiceValue),
+		widget.NewLabel(i18n.Translations(lang)["integrationPolicy"]),
+		widget.NewSeparator(),
+		integrationActions,
+	))
+
+	// GNOME integrations: lock-screen Duo button, Polkit auto-Duo hotkey and wake agent.
+	gnomeInstallStatus := widget.NewLabel(i18n.Translations(lang)["gnomeChecking"])
+	polkitExtensionStatus := widget.NewLabel(i18n.Translations(lang)["gnomeChecking"])
+	wakeInstallStatus := widget.NewLabel(i18n.Translations(lang)["serviceChecking"])
+
+	gnomeInstallButton := widget.NewButton(i18n.Translations(lang)["lockInstall"], nil)
+	gnomeRemoveButton := widget.NewButton(i18n.Translations(lang)["lockRemove"], nil)
+	polkitExtensionInstallButton := widget.NewButton(i18n.Translations(lang)["polkitExtInstall"], nil)
+	polkitExtensionRemoveButton := widget.NewButton(i18n.Translations(lang)["polkitExtRemove"], nil)
+	wakeInstallButton := widget.NewButton(i18n.Translations(lang)["wakeInstall"], nil)
+	wakeRemoveButton := widget.NewButton(i18n.Translations(lang)["wakeRemove"], nil)
+
+	runUserScript := func(script, title string, refresh func()) {
+		scriptPath, err := findIntegrationScript(script)
+		if err != nil {
+			dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["scriptNotFound"], script), w)
+			return
+		}
+		dialog.ShowConfirm(title, fmt.Sprintf(i18n.Translations(lang)["userActionConfirm"], title), func(ok bool) {
+			if !ok {
+				return
+			}
+			go func() {
+				cmd := exec.Command("/bin/bash", scriptPath)
+				output, runErr := cmd.CombinedOutput()
+				fyne.Do(func() {
+					if runErr != nil {
+						msg := strings.TrimSpace(string(output))
+						if msg == "" {
+							msg = runErr.Error()
+						}
+						dialog.ShowError(fmt.Errorf(i18n.Translations(lang)["actionFailed"], title, msg), w)
+					} else {
+						// Do not display untranslated shell-script stdout in the GUI.
+						dialog.ShowInformation("ProxiLens", fmt.Sprintf(i18n.Translations(lang)["actionSucceeded"], title), w)
+					}
+					refresh()
+				})
+			}()
+		}, w)
+	}
+
+	var refreshGNOMEStatus func()
+	var refreshWakeStatus func()
+
+	gnomeInstallButton.OnTapped = func() {
+		runUserScript("install-gnome-extension.sh", i18n.Translations(lang)["lockInstall"], refreshGNOMEStatus)
+	}
+	gnomeRemoveButton.OnTapped = func() {
+		runUserScript("uninstall-gnome-extension.sh", i18n.Translations(lang)["lockRemove"], refreshGNOMEStatus)
+	}
+	polkitExtensionInstallButton.OnTapped = func() {
+		runUserScript("install-polkit-hotkey-extension.sh", i18n.Translations(lang)["polkitExtInstall"], refreshGNOMEStatus)
+	}
+	polkitExtensionRemoveButton.OnTapped = func() {
+		runUserScript("uninstall-polkit-hotkey-extension.sh", i18n.Translations(lang)["polkitExtRemove"], refreshGNOMEStatus)
+	}
+	wakeInstallButton.OnTapped = func() {
+		runUserScript("install-wake-agent.sh", i18n.Translations(lang)["wakeInstallTitle"], refreshWakeStatus)
+	}
+	wakeRemoveButton.OnTapped = func() {
+		runUserScript("uninstall-wake-agent.sh", i18n.Translations(lang)["wakeRemoveTitle"], refreshWakeStatus)
+	}
+
+	refreshGNOMEStatus = func() {
+		go func() {
+			type extensionState struct {
+				installed bool
+				enabled   bool
+			}
+			checkExtension := func(uuid string) extensionState {
+				state := extensionState{}
+				for _, dir := range []string{
+					filepath.Join("/usr/share/gnome-shell/extensions", uuid),
+					filepath.Join(os.Getenv("HOME"), ".local/share/gnome-shell/extensions", uuid),
+				} {
+					if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err == nil {
+						state.installed = true
+					}
+				}
+				out, _ := exec.Command("gnome-extensions", "list", "--enabled").CombinedOutput()
+				for _, id := range strings.Split(string(out), "\n") {
+					if strings.TrimSpace(id) == uuid {
+						state.enabled = true
+					}
+				}
+				return state
+			}
+			lockScreen := checkExtension("proxilens-input@local")
+			polkitHotkey := checkExtension("proxilens-polkit-hotkey@local")
+			fyne.Do(func() {
+				t := i18n.Translations(lang)
+				setExtensionControls := func(state extensionState, status *widget.Label, install, remove *widget.Button, installLabel string) {
+					switch {
+					case state.installed && state.enabled:
+						status.SetText(t["gnomeEnabled"])
+						install.SetText(t["extensionEnabled"])
+						install.Disable()
+						remove.Enable()
+					case state.installed:
+						status.SetText(t["gnomeInstalledDisabled"])
+						install.SetText(t["extensionEnable"])
+						install.Enable()
+						remove.Enable()
+					default:
+						status.SetText(t["notInstalled"])
+						install.SetText(installLabel)
+						install.Enable()
+						remove.Disable()
+					}
+				}
+				setExtensionControls(lockScreen, gnomeInstallStatus, gnomeInstallButton, gnomeRemoveButton, t["lockInstall"])
+				setExtensionControls(polkitHotkey, polkitExtensionStatus, polkitExtensionInstallButton, polkitExtensionRemoveButton, t["polkitExtInstall"])
+			})
+		}()
+	}
+
+	// Always use the GNOME-native installer. A system-wide copy installed by
+	// the DEB may not yet be registered in the current Shell session; checking
+	// only metadata.json and calling `gnome-extensions enable` then fails with
+	// "Extension ... does not exist". The installers pack and register a
+	// per-user extension before enabling it.
+
+	refreshGNOMEStatus()
+	refreshWakeStatus = func() {
+		go func() {
+			serviceOut, serviceErr := exec.Command("systemctl", "--user", "is-active", "proxilens-wake-agent.service").CombinedOutput()
+			serviceActive := serviceErr == nil && strings.TrimSpace(string(serviceOut)) == "active"
+			fyne.Do(func() {
+				t := i18n.Translations(lang)
+				if serviceActive {
+					wakeInstallStatus.SetText(t["serviceActive"])
+					wakeInstallButton.Disable()
+					wakeRemoveButton.Enable()
+				} else {
+					wakeInstallStatus.SetText(t["serviceInactive"])
+					wakeInstallButton.Enable()
+					wakeRemoveButton.Enable()
+				}
+			})
+		}()
+	}
+	refreshWakeStatus()
+
+	wakeCard := widget.NewCard(
+		i18n.Translations(lang)["gnomeCardTitle"],
+		i18n.Translations(lang)["gnomeCardSubtitle"],
+		container.NewVBox(
+			statusLine(i18n.Translations(lang)["gnomeLockTitle"], gnomeInstallStatus),
+			container.NewGridWithColumns(2, gnomeInstallButton, gnomeRemoveButton),
+			widget.NewSeparator(),
+			statusLine(i18n.Translations(lang)["gnomePolkitTitle"], polkitExtensionStatus),
+			container.NewGridWithColumns(2, polkitExtensionInstallButton, polkitExtensionRemoveButton),
+			widget.NewSeparator(),
+			statusLine(i18n.Translations(lang)["wakeAgent"], wakeInstallStatus),
+			container.NewGridWithColumns(2, wakeInstallButton, wakeRemoveButton),
+		),
+	)
+
+	checkButton := widget.NewButtonWithIcon(i18n.Translations(lang)["connectionCheck"], theme.ViewRefreshIcon(), func() {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
@@ -230,102 +538,7 @@ func Run() error {
 		}()
 	})
 
-	// Installationseinrichtung: Die beiden Komponenten laufen unabhängig von diesem Fenster.
-	gnomeInstallStatus := widget.NewLabel(i18n.Translations(lang)["gnomeChecking"])
-	serviceInstallStatus := widget.NewLabel(i18n.Translations(lang)["serviceChecking"])
-	gnomeInstallButton := widget.NewButtonWithIcon("GNOME-Erweiterung installieren", theme.DownloadIcon(), nil)
-	serviceInstallButton := widget.NewButtonWithIcon("Hintergrunddienst installieren", theme.SettingsIcon(), nil)
-	var refreshInstallStatus func()
-	gnomeInstallButton.OnTapped = func() {
-		if _, err := os.Stat("/usr/share/gnome-shell/extensions/proxilens-input@local/metadata.json"); err == nil {
-			gnomeInstallButton.Disable()
-			go func() {
-				cmd := exec.Command("gnome-extensions", "enable", "proxilens-input@local")
-				out, enableErr := cmd.CombinedOutput()
-				fyne.Do(func() {
-					if enableErr != nil {
-						dialog.ShowError(fmt.Errorf("GNOME-Erweiterung konnte nicht aktiviert werden: %v\\n%s", enableErr, strings.TrimSpace(string(out))), w)
-					}
-					refreshInstallStatus()
-				})
-			}()
-			return
-		}
-		runGitHubInstaller(w, "install-gnome-extension.sh", gnomeInstallStatus, gnomeInstallButton, refreshInstallStatus, func() string { return lang })
-	}
-	serviceInstallButton.OnTapped = func() {
-		if _, err := os.Stat("/usr/lib/systemd/user/proxilens-wake-agent.service"); err == nil {
-			serviceInstallButton.Disable()
-			go func() {
-				cmd := exec.Command("systemctl", "--user", "enable", "--now", "proxilens-wake-agent.service")
-				out, startErr := cmd.CombinedOutput()
-				fyne.Do(func() {
-					if startErr != nil {
-						serviceInstallStatus.SetText(i18n.Translations(lang)["serviceInactive"])
-						dialog.ShowError(fmt.Errorf("Wake-Agent konnte nicht aktiviert werden: %v\\n%s", startErr, strings.TrimSpace(string(out))), w)
-					} else {
-						serviceInstallStatus.SetText(i18n.Translations(lang)["serviceActive"])
-					}
-					refreshInstallStatus()
-				})
-			}()
-			return
-		}
-		runGitHubInstaller(w, "install-wake-agent.sh", serviceInstallStatus, serviceInstallButton, refreshInstallStatus, func() string { return lang })
-	}
-	refreshInstallStatus = func() {
-		go func() {
-			const extensionUUID = "proxilens-input@local"
-			extensionDirs := []string{
-				filepath.Join("/usr/share/gnome-shell/extensions", extensionUUID),
-				filepath.Join(os.Getenv("HOME"), ".local", "share", "gnome-shell", "extensions", extensionUUID),
-			}
-			gnomeInstalled := false
-			for _, extensionDir := range extensionDirs {
-				if _, metadataErr := os.Stat(filepath.Join(extensionDir, "metadata.json")); metadataErr == nil {
-					gnomeInstalled = true
-					break
-				}
-			}
-			enabledOutput := commandOutput("gnome-extensions", "list", "--enabled")
-			gnomeEnabled := false
-			for _, id := range strings.Split(enabledOutput, "\n") {
-				if strings.TrimSpace(id) == extensionUUID {
-					gnomeEnabled = true
-					break
-				}
-			}
-			serviceState := commandOutput("systemctl", "--user", "is-active", "proxilens-wake-agent.service")
-			serviceInstalled := strings.TrimSpace(serviceState) == "active"
-			fyne.Do(func() {
-				if gnomeInstalled && gnomeEnabled {
-					gnomeInstallStatus.SetText(i18n.Translations(lang)["gnomeEnabled"])
-					gnomeInstallButton.Disable()
-				} else if gnomeInstalled {
-					gnomeInstallStatus.SetText(i18n.Translations(lang)["gnomeInstalledDisabled"])
-					gnomeInstallButton.SetText(i18n.Translations(lang)["gnomeEnable"])
-					gnomeInstallButton.Enable()
-				} else {
-					gnomeInstallStatus.SetText(i18n.Translations(lang)["notInstalled"])
-					gnomeInstallButton.SetText(i18n.Translations(lang)["gnomeInstall"])
-					gnomeInstallButton.Enable()
-				}
-				if serviceInstalled {
-					serviceInstallStatus.SetText(i18n.Translations(lang)["serviceActive"])
-					serviceInstallButton.Disable()
-				} else {
-					serviceInstallStatus.SetText(i18n.Translations(lang)["serviceInactive"])
-					serviceInstallButton.Enable()
-				}
-			})
-		}()
-	}
-	refreshInstallStatus()
-	setupCard := widget.NewCard("Einrichtung", "Einmalige Installation der GNOME-Erweiterung und des Hintergrunddienstes", container.NewVBox(
-		gnomeInstallButton, gnomeInstallStatus,
-		widget.NewSeparator(), serviceInstallButton, serviceInstallStatus,
-	))
-	topRight := widget.NewLabel("Ubuntu · GNOME Wayland")
+	topRight := widget.NewLabel(i18n.Translations(lang)["systemPlatform"])
 	headerRight := container.NewHBox(languageSelect, topRight)
 	headerRow := container.NewBorder(nil, nil, nil, headerRight, header)
 	githubStatus := widget.NewLabel(i18n.Translations(lang)["githubLoading"])
@@ -334,11 +547,11 @@ func Run() error {
 	releasesURL, _ := url.Parse("https://github.com/anonymous-writer/ProxiLens/releases")
 	actionsURL, _ := url.Parse("https://github.com/anonymous-writer/ProxiLens/actions")
 	githubLinks := container.NewHBox(
-		widget.NewHyperlink("GitHub", repoURL),
+		widget.NewHyperlink(i18n.Translations(lang)["github"], repoURL),
 		widget.NewLabel("·"),
-		widget.NewHyperlink("Releases", releasesURL),
+		widget.NewHyperlink(i18n.Translations(lang)["releases"], releasesURL),
 		widget.NewLabel("·"),
-		widget.NewHyperlink("Actions", actionsURL),
+		widget.NewHyperlink(i18n.Translations(lang)["actions"], actionsURL),
 	)
 	// Keep the footer focused on useful GitHub information; the redundant
 	// product/version/status row has been removed.
@@ -352,15 +565,43 @@ func Run() error {
 		duoValue.SetText(t["duoReady"])
 		statusCard.Title, statusCard.Subtitle = t["statusTitle"], t["statusSubtitle"]
 		settingsCard.Title, settingsCard.Subtitle = t["settingsTitle"], t["settingsSubtitle"]
-		setupCard.Title, setupCard.Subtitle = t["setupTitle"], t["setupSubtitle"]
+		integrationCard.Title, integrationCard.Subtitle = t["integrationTitle"], t["integrationSubtitle"]
+		wakeCard.Title, wakeCard.Subtitle = t["gnomeCardTitle"], t["gnomeCardSubtitle"]
+		integrationCard.SetContent(container.NewVBox(
+			statusLine(t["sudoLabel"], sudoIntegrationValue),
+			statusLine(t["polkitLabel"], polkitIntegrationValue),
+			statusLine(t["policyLabel"], policyServiceValue),
+			widget.NewLabel(t["integrationPolicy"]), widget.NewSeparator(), integrationActions,
+		))
+		wakeCard.SetContent(container.NewVBox(
+			statusLine(t["gnomeLockTitle"], gnomeInstallStatus),
+			container.NewGridWithColumns(2, gnomeInstallButton, gnomeRemoveButton),
+			widget.NewSeparator(),
+			statusLine(t["gnomePolkitTitle"], polkitExtensionStatus),
+			container.NewGridWithColumns(2, polkitExtensionInstallButton, polkitExtensionRemoveButton),
+			widget.NewSeparator(), statusLine(t["wakeAgent"], wakeInstallStatus),
+			container.NewGridWithColumns(2, wakeInstallButton, wakeRemoveButton),
+		))
+		syncRootButton.SetText(t["syncRoot"])
+		gnomeInstallButton.SetText(t["lockInstall"])
+		gnomeRemoveButton.SetText(t["lockRemove"])
+		polkitExtensionInstallButton.SetText(t["polkitExtInstall"])
+		polkitExtensionRemoveButton.SetText(t["polkitExtRemove"])
+		wakeInstallButton.SetText(t["wakeInstall"])
+		wakeRemoveButton.SetText(t["wakeRemove"])
+		sudoInstallButton.SetText(t["integrationInstallSudo"])
+		sudoRemoveButton.SetText(t["integrationRemoveSudo"])
+		polkitInstallButton.SetText(t["integrationInstallPolkit"])
+		polkitRemoveButton.SetText(t["integrationRemovePolkit"])
 		saveButton.SetText(t["save"])
-		checkButton.SetText(t["check"])
-		gnomeInstallButton.SetText(t["gnomeInstall"])
-		serviceInstallButton.SetText(t["serviceInstall"])
+		checkButton.SetText(t["connectionCheck"])
+		sudoRemoveButton.SetText(t["sudoRemoveButton"])
+		polkitRemoveButton.SetText(t["polkitRemoveButton"])
+		saveButton.SetText(t["saveButton"])
 		topRight.SetText(t["topRight"])
 		databaseName.SetText(t["database"])
 		sessionName.SetText(t["session"])
-		authName.SetText("Duo API")
+		authName.SetText(t["duoAPI"])
 		duoName.SetText(t["duo"])
 		duoAuthTitle.SetText(t["duoAuthTitle"])
 		duoIKeyLabel.SetText(t["duoIKey"])
@@ -381,8 +622,12 @@ func Run() error {
 		if refreshSession != nil {
 			refreshSession()
 		}
-		if refreshInstallStatus != nil {
-			refreshInstallStatus()
+		refreshIntegrationStatus()
+		if refreshGNOMEStatus != nil {
+			refreshGNOMEStatus()
+		}
+		if refreshWakeStatus != nil {
+			refreshWakeStatus()
 		}
 		if refreshGitHub != nil {
 			githubStatus.SetText(t["githubLoading"])
@@ -398,15 +643,19 @@ func Run() error {
 		// new language immediately (canvas.Refresh alone is not sufficient).
 		statusCard.Refresh()
 		settingsCard.Refresh()
-		setupCard.Refresh()
+		integrationCard.Refresh()
+		wakeCard.Refresh()
+		wakeCard.Refresh()
 		languageSelect.PlaceHolder = t["languageSelectPlaceholder"]
 		languageSelect.Refresh()
 		for _, obj := range []fyne.CanvasObject{
-			statusCard, settingsCard, setupCard, headerRow, footer,
+			statusCard, settingsCard, integrationCard, wakeCard, headerRow, footer,
+			gnomeInstallStatus, polkitExtensionStatus, gnomeInstallButton, gnomeRemoveButton,
+			polkitExtensionInstallButton, polkitExtensionRemoveButton, wakeInstallStatus,
+			syncRootButton, wakeInstallButton, wakeRemoveButton,
 			subtitle, languageSelect, topRight, sessionValue, authValue, duoValue,
 			sessionName, authName, duoName,
-			databaseName, saveButton, saveStatus, checkButton, pushTextTitle, pushTextLabel, pushTypeEntry,
-			gnomeInstallButton, gnomeInstallStatus, serviceInstallButton, serviceInstallStatus,
+			databaseName, saveButton, saveStatus, checkButton, sudoIntegrationValue, polkitIntegrationValue, policyServiceValue,
 			githubStatus,
 		} {
 			canvas.Refresh(obj)
@@ -418,7 +667,7 @@ func Run() error {
 		headerRow,
 		footer,
 		nil, nil,
-		container.NewVScroll(container.NewVBox(statusCard, setupCard, settingsCard, checkButton)),
+		container.NewVScroll(container.NewVBox(statusCard, integrationCard, wakeCard, settingsCard, checkButton)),
 	)
 	w.SetContent(container.NewPadded(content))
 
@@ -515,6 +764,15 @@ func Run() error {
 			fyne.Do(refreshSession)
 		}
 	}()
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			fyne.Do(refreshIntegrationStatus)
+			fyne.Do(refreshGNOMEStatus)
+			fyne.Do(refreshWakeStatus)
+		}
+	}()
 	log.Println("ProxiLens UI gestartet")
 	w.ShowAndRun()
 	return nil
@@ -540,272 +798,49 @@ func commandOutput(name string, args ...string) string {
 	return string(out)
 }
 
-// runGitHubInstaller downloads the repository's current default branch and runs
-// the selected, version-controlled installer script. No local source checkout is
-// required; the running wake-agent remains independent of this UI process.
-func runGitHubInstaller(w fyne.Window, script string, status *widget.Label, button *widget.Button, refresh func(), language func() string) {
-	status.SetText(i18n.Translations(language())["installDownloading"])
-	button.Disable()
-
-	go func() {
-		defer func() {
-			fyne.Do(func() { button.Enable() })
-		}()
-
-		root, cleanup, err := downloadGitHubSource()
-		if err != nil {
-			fyne.Do(func() {
-				status.SetText(i18n.Translations(language())["installDownloadFailed"])
-				dialog.ShowError(err, w)
-			})
-			return
+// findIntegrationScript locates the administrator script in a source checkout.
+// The GUI never constructs privileged shell commands from user input.
+func findIntegrationScript(name string) (string, error) {
+	if filepath.Base(name) != name || !strings.HasSuffix(name, ".sh") {
+		return "", errors.New("Ungültiger Integrationsskriptname")
+	}
+	home, _ := os.UserHomeDir()
+	if home == "" {
+		home = os.Getenv("HOME")
+	}
+	dataHome := os.Getenv("XDG_DATA_HOME")
+	if dataHome == "" && home != "" {
+		dataHome = filepath.Join(home, ".local", "share")
+	}
+	// Prefer the script shipped by the installed DEB. A stale copy under the
+	// user's data directory must never shadow the current system integration
+	// scripts (this previously caused the old "file already exists" Polkit
+	// installer to run even when the package contained the fixed script).
+	candidates := []string{
+		filepath.Join("/usr", "libexec", "proxilens", "scripts", name),
+		filepath.Join("/usr", "local", "share", "proxilens", "scripts", name),
+		filepath.Join("/usr", "share", "proxilens", "scripts", name),
+		filepath.Join(dataHome, "proxilens", "source", "scripts", name),
+		filepath.Join(dataHome, "proxilens", "scripts", name),
+		filepath.Join(home, ".local", "share", "proxilens", "scripts", name),
+		filepath.Join(home, ".local", "share", "proxilens", "source", "scripts", name),
+	}
+	if wd, err := os.Getwd(); err == nil {
+		candidates = append(candidates, filepath.Join(wd, "scripts", name))
+	}
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		for i := 0; i < 5; i++ {
+			candidates = append(candidates, filepath.Join(dir, "scripts", name))
+			dir = filepath.Dir(dir)
 		}
-		defer cleanup()
-
-		scriptPath, pathErr := findInstallerScript(root, script)
-		if pathErr != nil {
-			fyne.Do(func() {
-				status.SetText(i18n.Translations(language())["installScriptMissing"])
-				dialog.ShowError(pathErr, w)
-			})
-			return
-		}
-
-		fyne.Do(func() { status.SetText(i18n.Translations(language())["installRunning"]) })
-		cmd := exec.Command("bash", scriptPath)
-		cmd.Dir = root
-		out, runErr := cmd.CombinedOutput()
-
-		fyne.Do(func() {
-			if runErr != nil {
-				status.SetText(i18n.Translations(language())["installFailed"])
-				dialog.ShowError(fmt.Errorf("%s\n%s", runErr, strings.TrimSpace(string(out))), w)
-				return
-			}
-			status.SetText(i18n.Translations(language())["installSuccess"])
-			refresh()
-			if strings.TrimSpace(string(out)) != "" {
-				dialog.ShowInformation(i18n.Translations(language())["installDialog"], strings.TrimSpace(string(out)), w)
-			}
-		})
-	}()
-}
-
-// downloadGitHubSource asks GitHub for the repository's default branch, downloads
-// its ZIP archive, and extracts it into a private temporary directory.
-func downloadGitHubSource() (string, func(), error) {
-	const repoAPI = "https://api.github.com/repos/anonymous-writer/ProxiLens"
-
-	tempDir, err := os.MkdirTemp("", "proxilens-github-install-*")
-	if err != nil {
-		return "", func() {}, err
 	}
-	cleanup := func() { _ = os.RemoveAll(tempDir) }
-
-	client := &http.Client{Timeout: 2 * time.Minute}
-	request := func(endpoint string) (*http.Response, error) {
-		req, err := http.NewRequest(http.MethodGet, endpoint, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Accept", "application/vnd.github+json")
-		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-		req.Header.Set("User-Agent", "ProxiLens-Desktop-Installer")
-		return client.Do(req)
-	}
-
-	metaResp, err := request(repoAPI)
-	if err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("GitHub-Repositoryinformationen konnten nicht geladen werden: %w", err)
-	}
-	defer metaResp.Body.Close()
-	if metaResp.StatusCode != http.StatusOK {
-		cleanup()
-		return "", func() {}, fmt.Errorf("GitHub-Repositoryabfrage fehlgeschlagen: HTTP %s", metaResp.Status)
-	}
-	var metadata struct {
-		DefaultBranch string `json:"default_branch"`
-	}
-	if err := json.NewDecoder(metaResp.Body).Decode(&metadata); err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("GitHub-Antwort konnte nicht gelesen werden: %w", err)
-	}
-	if metadata.DefaultBranch == "" || strings.Contains(metadata.DefaultBranch, "..") {
-		cleanup()
-		return "", func() {}, fmt.Errorf("GitHub hat keinen gültigen Standard-Branch geliefert")
-	}
-
-	archiveURL := repoAPI + "/zipball/" + url.PathEscape(metadata.DefaultBranch)
-	archiveResp, err := request(archiveURL)
-	if err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("ProxiLens-Quellarchiv konnte nicht geladen werden: %w", err)
-	}
-	defer archiveResp.Body.Close()
-	if archiveResp.StatusCode != http.StatusOK {
-		cleanup()
-		return "", func() {}, fmt.Errorf("Download des GitHub-Quellarchivs fehlgeschlagen: HTTP %s", archiveResp.Status)
-	}
-
-	archivePath := filepath.Join(tempDir, "source.zip")
-	archiveFile, err := os.OpenFile(archivePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		cleanup()
-		return "", func() {}, err
-	}
-	_, copyErr := io.Copy(archiveFile, io.LimitReader(archiveResp.Body, 100<<20))
-	closeErr := archiveFile.Close()
-	if copyErr != nil || closeErr != nil {
-		cleanup()
-		if copyErr != nil {
-			return "", func() {}, fmt.Errorf("GitHub-Archiv konnte nicht gespeichert werden: %w", copyErr)
-		}
-		return "", func() {}, closeErr
-	}
-
-	zr, err := zip.OpenReader(archivePath)
-	if err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("GitHub-Archiv ist ungültig: %w", err)
-	}
-	defer zr.Close()
-
-	extractRoot := filepath.Join(tempDir, "repo")
-	if err := os.MkdirAll(extractRoot, 0700); err != nil {
-		cleanup()
-		return "", func() {}, err
-	}
-
-	var total int64
-	for _, file := range zr.File {
-		cleanName := filepath.Clean(filepath.FromSlash(file.Name))
-		parts := strings.Split(cleanName, string(os.PathSeparator))
-		if filepath.IsAbs(cleanName) || cleanName == "." || cleanName == ".." ||
-			(len(parts) > 0 && parts[0] == "..") {
-			cleanup()
-			return "", func() {}, fmt.Errorf("Unsicherer Pfad im GitHub-Archiv: %s", file.Name)
-		}
-		// GitHub ZIP archives contain one top-level directory.
-		if len(parts) < 2 {
+	for _, candidate := range candidates {
+		info, err := os.Lstat(candidate)
+		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
-		relative := filepath.Join(parts[1:]...)
-		if relative == "." || relative == "" {
-			continue
-		}
-		target := filepath.Join(extractRoot, relative)
-		if !strings.HasPrefix(target, extractRoot+string(os.PathSeparator)) {
-			cleanup()
-			return "", func() {}, fmt.Errorf("Ungültiger Archivpfad: %s", file.Name)
-		}
-		if file.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0700); err != nil {
-				cleanup()
-				return "", func() {}, err
-			}
-			continue
-		}
-		total += int64(file.UncompressedSize64)
-		if total > 200<<20 {
-			cleanup()
-			return "", func() {}, fmt.Errorf("GitHub-Quellarchiv überschreitet die erlaubte Entpackgröße")
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-			cleanup()
-			return "", func() {}, err
-		}
-		in, err := file.Open()
-		if err != nil {
-			cleanup()
-			return "", func() {}, err
-		}
-		out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if err != nil {
-			in.Close()
-			cleanup()
-			return "", func() {}, err
-		}
-		_, copyErr := io.Copy(out, io.LimitReader(in, int64(file.UncompressedSize64)+1))
-		in.Close()
-		closeErr := out.Close()
-		if copyErr != nil || closeErr != nil {
-			cleanup()
-			if copyErr != nil {
-				return "", func() {}, copyErr
-			}
-			return "", func() {}, closeErr
-		}
-		if file.Mode()&0111 != 0 {
-			_ = os.Chmod(target, 0700)
-		}
+		return candidate, nil
 	}
-
-	projectRoot, err := findInstallerProjectRoot(extractRoot)
-	if err != nil {
-		cleanup()
-		return "", func() {}, err
-	}
-	return projectRoot, cleanup, nil
-}
-
-// findInstallerProjectRoot locates the project regardless of whether GitHub's
-// archive has one wrapper directory, an additional nested project directory,
-// or the older deploy/ layout.
-func findInstallerProjectRoot(extractRoot string) (string, error) {
-	var candidates []string
-	err := filepath.WalkDir(extractRoot, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if !entry.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(extractRoot, path)
-		if err != nil {
-			return err
-		}
-		if strings.Count(rel, string(os.PathSeparator)) > 5 {
-			return filepath.SkipDir
-		}
-		scriptsDir := filepath.Join(path, "scripts")
-		deployDir := filepath.Join(path, "deploy")
-		hasScripts := fileExists(filepath.Join(scriptsDir, "install-gnome-extension.sh")) &&
-			fileExists(filepath.Join(scriptsDir, "install-wake-agent.sh"))
-		hasDeploy := fileExists(filepath.Join(deployDir, "install-gnome-extension.sh")) &&
-			fileExists(filepath.Join(deployDir, "install-wake-agent.sh"))
-		if hasScripts || hasDeploy {
-			candidates = append(candidates, path)
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("GitHub-Archiv konnte nicht nach Installationsskripten durchsucht werden: %w", err)
-	}
-	if len(candidates) == 0 {
-		return "", fmt.Errorf("Im GitHub-Quellarchiv wurden die beiden Installationsskripte nicht gefunden. Erwartet werden scripts/install-gnome-extension.sh und scripts/install-wake-agent.sh (alternativ deploy/...). Bitte prüfe, ob die aktuelle Dateistruktur bereits in den GitHub-Standard-Branch hochgeladen wurde.")
-	}
-	if len(candidates) > 1 {
-		return "", fmt.Errorf("Im GitHub-Quellarchiv wurden mehrere mögliche ProxiLens-Projektverzeichnisse gefunden; die Installation wurde aus Sicherheitsgründen abgebrochen.")
-	}
-	return candidates[0], nil
-}
-
-func findInstallerScript(projectRoot, script string) (string, error) {
-	if filepath.Base(script) != script || (script != "install-gnome-extension.sh" && script != "install-wake-agent.sh") {
-		return "", fmt.Errorf("Unzulässiger Name des Installationsskripts: %s", script)
-	}
-	for _, dir := range []string{"scripts", "deploy"} {
-		candidate := filepath.Join(projectRoot, dir, script)
-		if fileExists(candidate) {
-			return candidate, nil
-		}
-	}
-	return "", fmt.Errorf("Installationsskript %s wurde weder unter scripts/ noch unter deploy/ gefunden.", script)
-}
-
-func fileExists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
+	return "", fmt.Errorf("Integrationsskript %q wurde nicht gefunden. Geprüfte Orte: %s. Bitte zuerst die Integrationsskripte bereitstellen.", name, strings.Join(candidates, ", "))
 }

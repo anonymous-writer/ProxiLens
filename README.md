@@ -1,391 +1,205 @@
 # ProxiLens
 
-**An experimental GNOME lock-screen integration with direct Duo authentication,
-with an optional Sleep/Wake user agent.**
+**Safe development build – direct Duo diagnostics and local grant simulation.**
 
-ProxiLens is a prototype for Ubuntu systems running GNOME Shell 50.x in
-a Wayland user session. It adds an explicit **Unlock with Duo** action
-to the GNOME lock screen and uses an independent user-level agent to
-handle the authentication request and session-unlock workflow.
+> [!CAUTION] **No system authentication integration.** This branch does not install or enable PAM modules, Polkit agents, sudoers rules, systemd services, GNOME lock-screen extensions, or session-unlock agents. Duo approval in this application does not grant operating-system privileges and does not unlock a session. Do not use this build as a system security control.
 
-> \[!WARNING\] **Alpha / experimental software.** The workflow has been
-> tested on the project's target system (Ubuntu, GNOME Shell 50.1,
-> Wayland). It is not a general security guarantee and has not been
-> validated across all GNOME, Ubuntu, or hardware versions. Review the
-> security limitations below before using it.
+ProxiLens Beta 4 is a non-privileged development build. Its purpose is to validate the existing Duo API client, show authentication progress, and exercise a 15-minute grant state held only in application memory.
 
-<p align="center">
-  <img
-    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/ProxiLens-Projekt.png"
-    alt="ProxiLens project overview"
-    width="72%">
-</p>
+## Included
 
-## Screenshots
+- Fyne desktop settings application.
+- Existing encrypted credential-store integration using the GNOME keyring.
+- Signed Duo Auth API connectivity check.
+- Actual Duo Push test with waiting, allow, deny, and timeout status.
+- In-memory 15-minute grant simulation after successful Duo Push.
+- German, English, and Spanish UI translations.
 
-<p align="center">
-  <img
-    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/screenshot1.png"
-    alt="ProxiLens desktop application"
-    width="100%">
-</p>
+## Explicitly excluded
 
-<p align="center">
-  <img
-    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/AppleWatch.png"
-    alt="ProxiLens Apple Watch screenshot"
-    width="30%">
-  &nbsp;
-  <img
-    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/iPhone.png"
-    alt="ProxiLens iPhone screenshot"
-    width="30%">
-</p>
+- `sudo`, PAM, `/etc/pam.d/*`, PAM modules, and sudoers changes.
+- Polkit authentication agents, policies, and `/etc/polkit-1/*` changes.
+- Root helpers, `pkexec` workflows, systemd services, GNOME extensions, and session unlocking.
+- Persistent or cross-process authorization grants.
 
-<p align="center">
-  <em>ProxiLens desktop application, Apple Watch and iPhone views</em>
-</p>
+The simulated grant is informational only. It is not persisted, exported, or consumed by any operating-system authorization component. It grants no OS permissions.
 
-## Overview
+## Duo test workflow
 
-### GNOME lock screen and Duo authentication
+1. Enter the Duo Integration Key, Secret Key, API hostname, and Duo username in the application.
+2. Save the settings.
+3. Select **Verbindung prüfen** to test the signed Duo `/auth/v2/check` request.
+4. Select **Duo Push testen** to send a real push and wait for an allow, deny, or timeout result.
+5. After a successful push, select **15-Minuten-Freigabe simulieren** to start an in-memory test timer.
+6. The UI reports when the simulated grant expires. Restarting the application clears it.
 
--   The GNOME Shell extension adds an **Unlock with Duo** button to the
-    `unlock-dialog`.
--   The user must explicitly click the button to start the Duo workflow.
--   The extension sends a `DuoUnlockRequested` signal to the ProxiLens
-    user agent over the session D-Bus.
--   The agent loads the Duo API settings and encrypted credentials from the
-    ProxiLens configuration store.
--   The agent requests authentication directly through the Duo Auth API.
--   After successful Duo confirmation, the agent verifies that the same
-    active Wayland session is still locked.
--   Only then does it request `loginctl unlock-session` for that
-    session.
--   On the tested system, the desktop unlocked after successful Duo
-    confirmation without requiring the Ubuntu password to be entered
-    again.
-
-The agent also observes GNOME session-mode transitions (`unlock-dialog`
-and `user`) and the logind `LockedHint` property.
-
-### Duo status reporting
-
-The agent reports the workflow state to the GNOME extension:
-
-1.  `LOCKED`
-2.  `DUO_PENDING`
-3.  `DUO_SUCCESS`
-4.  `UNLOCK_REQUESTED`
-5.  `UNLOCKED` --- after GNOME reports that the session has left the
-    unlock dialog
-6.  `FAILED` --- if authentication or the unlock request fails
-
-In Alpha.7.3.1, state notifications are centrally deduplicated. If a
-GNOME mode transition and the authentication workflow report the same
-state at nearly the same time, the state is logged and sent to the
-extension only once.
-
-### Authentication latency
-
-When the user clicks the lock-screen button, the agent starts the HTTPS
-authentication request immediately. It does not run a separate DNS/TCP
-preflight first; the HTTPS request itself establishes the connection.
-
-The Sleep/Wake path retains its network-readiness retry loop because DNS
-and network services may still be starting after resume. Password
-validation, Duo enrollment verification, Duo Push confirmation, and the
-final locked-session checks are unchanged.
-
-## Sleep/Wake handling
-
--   The user agent monitors logind's `PrepareForSleep` signal.
--   After resume, network availability is checked again because DNS and
-    network services may need time to become available.
--   The Duo flow after resume proceeds only if the session is still
-    locked.
--   Sleep/Wake handling is independent of manually clicking the Duo
-    button.
-
-## Desktop settings application
-
-ProxiLens includes a Fyne-based desktop application for configuring the
-Duo API connection and viewing GNOME session, Duo,
-installation, and GitHub status.
-
-The settings window is launched as a normal desktop application.
-
-### Direct Duo authentication
-
-The settings UI configures the Duo Auth API directly. The Integration Key,
-Secret Key, API Hostname, and Duo username are stored in the local SQLite
-credential store; secrets are encrypted with a key held in the GNOME keyring.
-The application has a single authentication path: direct Duo Push.
-
- It is
-not required to remain open for the background agent to operate. The
-`proxilens-wake-agent.service` systemd user service runs independently
-of the settings window.
-
-The application supports three interface languages:
-
--   German
--   English
--   Spanish
-
-The selected language is saved in the application preferences.
-
-## Project structure
-
-The repository follows the shared organizational layout used across the
-project family, with ProxiLens-specific components retained where needed:
-
-- `main.go` starts the desktop UI; `cmd/proxilens-wake-agent/` contains the independent background agent.
-- `internal/app/` contains the desktop application.
-- `internal/duo/`, `internal/configstore/`, and `internal/session/` contain the domain logic.
-- `internal/i18n/` loads all interface translations from one embedded JSON catalog.
-- `static/` contains the application logo and icon artwork.
-- `gnome-extension/` contains the GNOME Shell extension.
-- `scripts/` contains installation scripts and the systemd user service.
-- `docs/` contains project documentation and screenshots.
-- `.github/` contains issue templates and CI/release workflows.
-
-## Adding or changing interface languages
-
-All desktop UI strings are maintained in `internal/i18n/translations.json`.
-Each top-level property is a language code (`de`, `en`, `es`, etc.). To add
-a language, add a new object with the same translation keys, including
-`languageLabel` (the name shown in the language selector). The selector is
-populated automatically from this catalog; no UI code change is required.
-The JSON catalog is embedded into the executable at build time.
-
-## Linux architectures
-
-The project supports these Linux architectures when the corresponding
-CI/release workflows are enabled:
-
--   `linux/amd64` --- Intel and AMD 64-bit systems
--   `linux/arm64` --- 64-bit ARM systems, including compatible Raspberry
-    Pi models
-
-Published GitHub releases may provide a separate archive and SHA-256
-checksum for each architecture. Check the **Releases** page for the
-assets available for a particular release.
-
-## Requirements
-
--   Ubuntu with GNOME Shell 50.x. The GNOME extension installer checks
-    for GNOME 50.x.
--   A Wayland user session.
--   `systemd-logind`, `loginctl`, `dbus-monitor`, and `gdbus`.
--   Go **1.27 or newer**, as specified by `go.mod`, when building from
-    source or installing the agent from source.
--   A Duo Auth API integration with its IKEY, SKEY, API Hostname, and username.
--   A reachable Duo Auth API integration and an enrolled Duo device.
--   For the desktop UI build, the Linux development libraries required
-    by Fyne (see the CI workflow for the Ubuntu package list).
-
-## Installation and updates
-
-### Option A: Install from the desktop application
-
-Open ProxiLens and use the two setup actions:
-
-1.  **Install GNOME extension**
-2.  **Install background service**
-
-The application downloads the current source archive from this
-repository's default branch and runs the corresponding installer script.
-A local Git checkout is not required for these setup actions.
-
-The Wake Agent installer requires the Go version specified in `go.mod`
-and the required system tools, including `dbus-monitor`.
-
-### Option B: Run the installer scripts manually
-
-If you have cloned or extracted the project, open a terminal in the
-project directory and run:
-
-``` bash
-bash scripts/install-wake-agent.sh
-bash scripts/install-gnome-extension.sh
-systemctl --user restart proxilens-wake-agent.service
-```
-
-Keep a copy of the previously working version before updating so that
-you can roll back if needed.
-
-### Option C: Debian package (.deb)
-
-The repository now contains Debian packaging metadata in `debian/`. Build on
-Debian/Ubuntu with Go 1.27 or newer (the version required by `go.mod`) and the
-packaging and Fyne build dependencies installed:
-
-```bash
-sudo apt-get install debhelper dpkg-dev golang-go build-essential pkg-config \\
-  libgl1-mesa-dev libegl1-mesa-dev xorg-dev libwayland-dev \\
-  libxkbcommon-dev wayland-protocols
-./scripts/build-deb.sh
-```
-
-The resulting architecture-specific package is written to the parent
-directory. Install it with:
-
-```bash
-sudo apt install ./proxilens_1.0.0-1_$(dpkg --print-architecture).deb
-```
-
-The package installs both executables in `/usr/bin`, the desktop entry and
-icon system-wide, the GNOME extension in
-`/usr/share/gnome-shell/extensions/proxilens-input@local`, and the systemd
-**user** unit in `/usr/lib/systemd/user`.
-
-The GNOME extension is installed system-wide but must be enabled separately
-for each desktop user (for example from ProxiLens or with
-`gnome-extensions enable proxilens-input@local`). The Wake Agent is not
-enabled or started automatically. Each user who wants it can run:
-
-```bash
-systemctl --user daemon-reload
-systemctl --user enable --now proxilens-wake-agent.service
-```
-
-The package does not create a root service, does not enable the agent for all
-users, and does not remove `~/.config/proxilens` on package removal. Existing
-user settings and the GNOME keyring encryption key remain user-owned.
-
-### Verify the GNOME extension
-
-``` bash
-gnome-extensions info proxilens-input@local
-```
-
-### Follow the agent log
-
-``` bash
-journalctl --user -u proxilens-wake-agent.service -f
-```
-
-GNOME extensions may need to be reinitialized after updates or
-session-mode changes. If the Duo button does not appear, try:
-
-``` bash
-gnome-extensions disable proxilens-input@local
-gnome-extensions enable proxilens-input@local
-```
+Never include the Duo Secret Key in logs, screenshots, support bundles, or chat messages.
 
 ## Build from source
 
-Install the Linux development dependencies listed in
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml), then build both
-binaries from the repository root:
+Install Go and the Linux/Fyne development dependencies listed in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), then run:
 
-``` bash
-mkdir -p dist
-go build -trimpath -o dist/proxilens-ui .
-go build -trimpath -o dist/proxilens-wake-agent ./cmd/proxilens-wake-agent
-```
-
-Run the test suite with:
-
-``` bash
+```sh
 go test ./...
+go build -trimpath -o proxilens-ui .
 ```
 
-## Test procedure
+The Debian packaging rules build and install only the desktop UI, launcher, icon, and application metadata. They do not compile or install privileged or session-integration components.
 
-1.  Press `Super+L` and confirm that **Unlock with Duo** appears on the
-    GNOME lock screen.
-2.  Click **Unlock with Duo**.
-3.  Approve the Duo Push request on your enrolled device.
-4.  Confirm that the desktop unlocks after successful Duo authentication
-    without asking for the Ubuntu password again.
-5.  Test Sleep/Wake separately.
-6.  Confirm that the existing Duo workflow is preserved after resume
-    when the session is still locked.
+## Safety boundary
 
-Expected status sequence for the manual button workflow:
+The UI and Duo API client run as the logged-in user. The application has no mechanism in this branch to authorize `sudo` or Polkit actions. A future system-authentication integration requires a separate threat model, protocol and authorization design, recovery-tested rollback, and automated testing on disposable virtual machines. It must not be added by reintroducing PAM or Polkit edits opportunistically.
 
-``` text
-GNOME sessionMode: unlock-dialog active
-Duo state: LOCKED
-Duo state: DUO_PENDING
-Duo state: DUO_SUCCESS
-Duo state: UNLOCK_REQUESTED
-GNOME sessionMode: user mode active
-Duo state: UNLOCKED
+See [SAFE-DEVELOPMENT.md](SAFE-DEVELOPMENT.md) for the branch scope and test details.
+
+## Safe development grant broker (Beta 6)
+
+The development grant broker is a separate, unprivileged per-user process. It
+only stores a local test state and **must never be used to authorize sudo, PAM,
+Polkit, or any privileged operation**.
+
+For a source-tree test, start it in one terminal:
+
+```sh
+./proxilens-ui --grant-broker
 ```
 
-Each state change should appear only once in the agent log. Depending on
-timing, `GNOME sessionMode: user mode active` may appear immediately
-before or after the final status notification.
+Then start the desktop application in a second terminal:
 
-## What ProxiLens does not change
-
--   It does not modify `/etc/pam.d/*`, PAM, or GDM.
--   It does not replace the normal GNOME lock-screen configuration.
--   Pressing `Super+L` does not automatically start a Duo request; the
-    user must explicitly click the Duo button.
--   A GNOME status signal alone does not authorize an unlock. The agent
-    checks the Duo result and the current logind lock status
-    before requesting the unlock.
-
-## Security and operational limitations
-
-> \[!CAUTION\] ProxiLens is an experimental unlock helper for an already
-> logged-in, locked user session. It is **not** a PAM module and is
-> **not** a replacement for authentication at system startup or at the
-> GDM login screen.
-
--   The agent runs as a user process in the logged-in user's context.
-    The session D-Bus is not a system-wide privileged authentication
-    broker.
--   The agent requests `loginctl unlock-session` after successful
-    Duo authentication and a locked-session check. This design
-    requires further security review before production use.
--   The GNOME extension interacts with private GNOME Shell interfaces,
-    including `Main.screenShield` and its dialog/clock widgets. GNOME
-    updates may change these internal interfaces and break
-    compatibility.
--   Network or DNS outages may delay or prevent Duo authentication. A
-    failed Duo workflow must not unlock the session; the regular GNOME
-    unlock method remains available.
--   Do not put passwords, tokens, Duo secrets, private server values, or
-    other credentials in source code, this README, logs, or public
-    project archives.
--   Use this prototype only if you understand its limitations and have a
-    working alternative way to access your system.
-
-## Uninstallation and rollback
-
-Disable the GNOME extension:
-
-``` bash
-gnome-extensions disable proxilens-input@local
+```sh
+./proxilens-ui
 ```
 
-Stop and disable the user agent:
+The GUI reads and updates the test state over a per-user Unix socket below
+`$XDG_RUNTIME_DIR/proxilens/`. Stop the broker with Ctrl+C. If the broker is
+not running, the GUI reports that it cannot connect; it does not start an
+in-process fallback.
 
-``` bash
-systemctl --user disable --now proxilens-wake-agent.service
+For a packaged installation, the optional systemd *user* unit is installed
+under `/usr/lib/systemd/user/`. Enable it for the current user with:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now proxilens-grant-broker.service
 ```
 
-This alpha version does not modify PAM or GDM. If you kept a backup of
-the previous installation, restore it according to your local setup
-procedure.
+Disable it with:
 
-## GitHub status in the desktop application
+```sh
+systemctl --user disable --now proxilens-grant-broker.service
+```
 
-The desktop dashboard checks this repository for the latest published
-release and the most recent successful GitHub Actions run. The status is
-refreshed every 10 minutes. Links to the repository, releases, and
-Actions are available in the application footer.
+This unit is a user service, not a system service. Beta 6 still makes no PAM,
+Polkit, sudoers, or system-authentication changes.
 
-If GitHub cannot be reached, the desktop application continues to work;
-only the online repository status is unavailable.
 
-## License
+## Beta 9.2 note
 
-ProxiLens is licensed under the [MIT License](LICENSE).
+See `BETA9.2-README.md` and `POLICY-SERVICE-BETA9-2.md`. The PAM material under `pam/dev/` is design-only; no PAM module is built or installed. The policy probe always reports `authorized: false`.
 
-Copyright (c) 2026 Michael Wlotkowski.
+See `BETA10.1-README.md` for the Beta 10.1 desktop workflow preview.
+
+## Beta 10.2 integration preview
+
+Beta 10.2 adds a fail-closed action-scoped policy decision model. It remains a
+non-activating engineering preview: no PAM module, Polkit agent, sudoers rule,
+or host authentication configuration is installed or changed. See
+`BETA10.2-README.md` and `BETA10.2-INTEGRATION-PREVIEW.md`.
+
+## Beta 10.3 authentication-flow preview
+
+Beta 10.3 models Duo Push as the primary method and Ubuntu password as a manual
+backup choice only after Duo cannot complete. A successful Duo result disables
+the backup control. The backup is never automatic. This preview does not yet
+perform PAM password authentication or grant system privileges; see
+`BETA10.3-AUTH-FLOW-PREVIEW.md`.
+
+## Beta 10.4 – isolated PAM diagnostic
+
+Beta 10.4 includes `cmd/proxilens-pam-test`, a standalone diagnostic for local
+Linux-PAM authentication. It is deliberately not connected to the desktop
+fallback and cannot grant privileges. See
+`docs/integration/BETA10.4-PAM-ISOLATED-TEST.md` before running it.
+
+## Beta 10.8 – Duo-PAM Staging
+
+See `BETA10.8-PAM-DUO-STAGING.md` for the isolated Duo PAM smoke test. The staging scripts do not modify the production sudo PAM stack.
+
+## Beta 10.9 sudo/PAM integration work
+
+See [Beta 10.9 integration status](BETA10.9-SUDO-PAM-INTEGRATION-STATUS.md).
+The sudoers installer is deliberately fail-closed until the real PAM module
+and authorizing policy service exist; it will not alter the live host early.
+
+Beta 10.10 direct Duo-to-PAM/sudo integration work: see `BETA10.10-SUDO-PAM-INTEGRATION.md`.
+
+## Beta 10.10.3 – zentrale Duo-Konfiguration
+
+Siehe `BETA10.10.3-DUO-CENTRAL-CONFIG.md`. Duo wird in ProxiLens gepflegt und mit `./scripts/sync-duo-root.sh` sicher an den Root-Dienst übertragen; die manuelle Doppeleingabe ist deaktiviert.
+
+
+## Beta 2.1 – Polkit PAM integration source (experimental)
+
+The source tree now contains an experimental Polkit PAM integration path.
+It is **not activated by the normal desktop installation**. It shares the
+Duo authorization broker with sudo but uses a distinct `polkit-1` caller
+identity check and a `root:polkitd` socket. The existing sudo peer check is
+kept separate.
+
+Do not activate this integration until the Go tests, PAM module build, live
+Duo allow/deny tests, explicit local-password path, GNOME Polkit prompt
+behavior, and rollback have been verified on the target Ubuntu installation.
+See `BETA2.1-POLKIT-PAM-INTEGRATION.md` for the staged procedure and limits.
+
+
+## Beta17 GNOME 50 Polkit Hotkey (Teststand)
+
+Siehe `BETA17-GNOME50-POLKIT-HOTKEY.md` für den GNOME-Shell-50-Polkit-Hotkey-Teststand. Die GNOME-Standardagenten-Registrierung bleibt bestehen; die Erweiterung ergänzt nur die ProxiLens-PAM-Eingabe.
+
+
+## Beta20 – Polkit automatic Duo selection
+
+See `BETA20-POLKIT-AUTO-DUO.md`. The GNOME 50 extension submits the existing Duo choice automatically after a 2.5-second grace period. Press `P` during that short period to choose the Ubuntu password instead. After the grace period, PAM waits for the Duo result without further keyboard input.
+
+
+## Debian package: GNOME 50 Polkit hotkey
+
+The Debian package now ships `proxilens-polkit-hotkey@local` system-wide under
+`/usr/share/gnome-shell/extensions/`. Enable it for the current desktop user
+with `gnome-extensions enable proxilens-polkit-hotkey@local`, then log out and
+back in under Wayland. See `BETA21-DEB-GNOME50.md`.
+
+
+## GNOME Shell extensions (Beta22)
+
+The Debian package ships both GNOME Shell 50 extensions:
+- `proxilens-input@local` — lock-screen Duo unlock button and status.
+- `proxilens-polkit-hotkey@local` — automatic Duo selection in ProxiLens Polkit prompts.
+
+After installing the DEB, run as the desktop user:
+`/usr/libexec/proxilens/scripts/install-gnome-extensions.sh`
+Then log out and back in under Wayland. See `BETA22-GNOME-EXTENSIONS-DEB.md`.
+
+
+## Beta23 GUI
+
+The settings GUI now manages the lock-screen Duo extension and the Polkit
+auto-Duo extension independently, with separate status, install/enable and
+remove controls. See `BETA23-GUI-BOTH-GNOME-EXTENSIONS.md`.
+
+
+## Beta24 DEB installation fixes
+
+See `BETA24-DEB-INSTALL-FIX.md`. The Polkit GNOME extension now uses GNOME's
+native pack/install registration flow; the GUI invokes the installers instead
+of enabling an unregistered system-wide extension directly. The Polkit PAM
+installer also waits briefly for the policy socket and prints service logs if
+it does not appear.
+
+
+## Beta25 systemd fix
+
+The policy service now declares `RuntimeDirectory=proxilens-policy` so systemd
+creates `/run/proxilens-policy` before namespace setup. This fixes service
+startup failures with `status=226/NAMESPACE` when `ReadWritePaths` referenced
+a directory that did not yet exist.
