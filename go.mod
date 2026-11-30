@@ -5,7 +5,7 @@ go 1.27
 require (
 	fyne.io/fyne/v2 v2.8.3
 	github.com/zalando/go-keyring v0.2.8
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 )
 
 require (
