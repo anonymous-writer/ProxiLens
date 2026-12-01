@@ -14,7 +14,6 @@ integrations, and control the ProxiLens GNOME components.
     alt="ProxiLens project overview"
     width="72%">
 </p>
-## Screenshots
 
 <p align="center">
   <img
