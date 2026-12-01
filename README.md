@@ -11,36 +11,32 @@ integrations, and control the ProxiLens GNOME components.
 ```{=html}
 <p align="center">
 ```
-`<img
+<p align="center">
+  <img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/ProxiLens-Projekt.png"
     alt="ProxiLens project overview"
-    width="72%">`{=html}
-```{=html}
+    width="72%">
 </p>
-```
+
 ## Screenshots
 
-```{=html}
 <p align="center">
-```
-`<img
+  <img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/screenshot1.png"
     alt="ProxiLens desktop application"
-    width="100%">`{=html}
-```{=html}
+    width="100%">
 </p>
-```
-```{=html}
+
 <p align="center">
-```
-`<img
+  <img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/AppleWatch.png"
     alt="ProxiLens Apple Watch screenshot"
-    width="30%">`{=html}   `<img
+    width="30%">
+  &nbsp;
+  <img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/iPhone.png"
     alt="ProxiLens iPhone screenshot"
-    width="30%">`{=html}
-```{=html}
+    width="30%">
 </p>
 ```
 ## Features
