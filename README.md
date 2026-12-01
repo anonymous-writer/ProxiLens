@@ -2,8 +2,6 @@
 
 **Safe development build – direct Duo diagnostics and local grant simulation.**
 
-> [!CAUTION] **No system authentication integration.** This branch does not install or enable PAM modules, Polkit agents, sudoers rules, systemd services, GNOME lock-screen extensions, or session-unlock agents. Duo approval in this application does not grant operating-system privileges and does not unlock a session. Do not use this build as a system security control.
-
 <p align="center">
   <img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/ProxiLens-Projekt.png"
