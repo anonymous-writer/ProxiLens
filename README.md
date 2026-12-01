@@ -8,16 +8,12 @@ authentication with the GNOME desktop and system authentication. It
 provides a central place to configure Duo, manage authentication
 integrations, and control the ProxiLens GNOME components.
 
-```{=html}
-<p align="center">
-```
 <p align="center">
   <img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/ProxiLens-Projekt.png"
     alt="ProxiLens project overview"
     width="72%">
 </p>
-
 ## Screenshots
 
 <p align="center">
