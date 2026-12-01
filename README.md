@@ -4,7 +4,34 @@
 
 > [!CAUTION] **No system authentication integration.** This branch does not install or enable PAM modules, Polkit agents, sudoers rules, systemd services, GNOME lock-screen extensions, or session-unlock agents. Duo approval in this application does not grant operating-system privileges and does not unlock a session. Do not use this build as a system security control.
 
-ProxiLens Beta 4 is a non-privileged development build. Its purpose is to validate the existing Duo API client, show authentication progress, and exercise a 15-minute grant state held only in application memory.
+<p align="center">
+  <img
+    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/ProxiLens-Projekt.png"
+    alt="ProxiLens project overview"
+    width="72%">
+</p>
+
+## Screenshots
+
+<p align="center">
+  <img
+    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/screenshot1.png"
+    alt="ProxiLens desktop application"
+    width="100%">
+</p>
+
+<p align="center">
+  <img
+    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/AppleWatch.png"
+    alt="ProxiLens Apple Watch screenshot"
+    width="30%">
+  &nbsp;
+  <img
+    src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/iPhone.png"
+    alt="ProxiLens iPhone screenshot"
+    width="30%">
+</p>
+
 
 ## Included
 
