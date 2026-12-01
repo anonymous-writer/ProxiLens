@@ -1,6 +1,6 @@
 # ProxiLens
 
-**Safe development build – direct Duo diagnostics and local grant simulation.**
+**A secure Linux desktop application for remote authentication with Duo Push, featuring session unlocking and configurable security settings.**
 
 <p align="center">
   <img
