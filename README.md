@@ -38,7 +38,11 @@ integrations, and control the ProxiLens GNOME components.
     alt="ProxiLens iPhone screenshot"
     width="30%">
 </p>
-```
+
+<p align="center">
+  <em>ProxiLens desktop application, Apple Watch and iPhone views</em>
+</p>
+
 ## Features
 
 ### Duo authentication
