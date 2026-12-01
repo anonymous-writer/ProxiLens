@@ -1,230 +1,223 @@
 # ProxiLens
 
-**A secure Linux desktop application for remote authentication with Duo Push, featuring session unlocking and configurable security settings.**
+**Duo Push authentication for Linux desktop sessions and administrative
+actions.**
 
+ProxiLens is a Linux desktop application that integrates Duo Security
+authentication with the GNOME desktop and system authentication. It
+provides a central place to configure Duo, manage authentication
+integrations, and control the ProxiLens GNOME components.
+
+```{=html}
 <p align="center">
-  <img
+```
+`<img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/ProxiLens-Projekt.png"
     alt="ProxiLens project overview"
-    width="72%">
+    width="72%">`{=html}
+```{=html}
 </p>
-
+```
 ## Screenshots
 
+```{=html}
 <p align="center">
-  <img
+```
+`<img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/screenshot1.png"
     alt="ProxiLens desktop application"
-    width="100%">
+    width="100%">`{=html}
+```{=html}
 </p>
-
+```
+```{=html}
 <p align="center">
-  <img
+```
+`<img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/AppleWatch.png"
     alt="ProxiLens Apple Watch screenshot"
-    width="30%">
-  &nbsp;
-  <img
+    width="30%">`{=html}   `<img
     src="https://raw.githubusercontent.com/anonymous-writer/ProxiLens/main/docs/iPhone.png"
     alt="ProxiLens iPhone screenshot"
-    width="30%">
+    width="30%">`{=html}
+```{=html}
 </p>
+```
+## Features
 
+### Duo authentication
 
-## Included
+-   Connects directly to the Duo Auth API.
+-   Tests the Duo API connection and sends test Push requests.
+-   Uses Duo Push as the primary authentication method for supported
+    integrations.
+-   Provides an explicit Ubuntu password option where the system
+    authentication prompt supports it. Password fallback is a deliberate
+    user choice; a Duo failure does not silently switch to a password.
+-   Stores Duo configuration in the user's encrypted GNOME Keyring and
+    securely transfers the system-service configuration when system
+    authentication is configured.
 
-- Fyne desktop settings application.
-- Existing encrypted credential-store integration using the GNOME keyring.
-- Signed Duo Auth API connectivity check.
-- Actual Duo Push test with waiting, allow, deny, and timeout status.
-- In-memory 15-minute grant simulation after successful Duo Push.
-- German, English, and Spanish UI translations.
+### System authentication
 
-## Explicitly excluded
+ProxiLens can integrate Duo authentication with:
 
-- `sudo`, PAM, `/etc/pam.d/*`, PAM modules, and sudoers changes.
-- Polkit authentication agents, policies, and `/etc/polkit-1/*` changes.
-- Root helpers, `pkexec` workflows, systemd services, GNOME extensions, and session unlocking.
-- Persistent or cross-process authorization grants.
+-   **sudo (PAM):** Protects supported `sudo` authentication requests
+    with Duo Push.
+-   **Polkit (PAM):** Adds Duo Push authentication to supported Polkit
+    authorization prompts for administrative desktop actions.
 
-The simulated grant is informational only. It is not persisted, exported, or consumed by any operating-system authorization component. It grants no OS permissions.
+A background **ProxiLens Policy Service** brokers authentication
+requests from the PAM module and communicates with Duo. The service runs
+with system privileges and is installed and managed separately from the
+desktop application.
 
-## Duo test workflow
+The sudo and Polkit integrations have separate installation and removal
+controls in the ProxiLens application. Installing or removing either
+integration requires administrator privileges.
 
-1. Enter the Duo Integration Key, Secret Key, API hostname, and Duo username in the application.
-2. Save the settings.
-3. Select **Verbindung prüfen** to test the signed Duo `/auth/v2/check` request.
-4. Select **Duo Push testen** to send a real push and wait for an allow, deny, or timeout result.
-5. After a successful push, select **15-Minuten-Freigabe simulieren** to start an in-memory test timer.
-6. The UI reports when the simulated grant expires. Restarting the application clears it.
+### GNOME desktop integration
 
-Never include the Duo Secret Key in logs, screenshots, support bundles, or chat messages.
+ProxiLens provides two independently managed GNOME Shell extensions:
+
+-   **GNOME lock-screen -- Duo unlock (`proxilens-input@local`):** Adds
+    ProxiLens Duo functionality to the GNOME lock screen.
+-   **GNOME Polkit -- Duo auto-selection
+    (`proxilens-polkit-hotkey@local`):** Supports the ProxiLens Duo
+    selection flow in Polkit authentication prompts.
+
+The extensions are managed separately in the application. On Wayland,
+logging out and back in may be required after installing, removing, or
+changing an extension.
+
+### Wake agent and power management
+
+The optional ProxiLens Wake Agent runs independently of the settings
+window. It supports the desktop's configured wake/resume workflow after
+standby or sleep.
+
+### Desktop application
+
+-   Fyne desktop interface.
+-   German, English, and Spanish interface translations.
+-   System status view for the GNOME session, Duo configuration, PAM
+    integrations, and policy service.
+-   Separate controls for installing and removing sudo, Polkit, GNOME
+    extensions, and the Wake Agent.
+-   Encrypted storage for Duo credentials using the GNOME Keyring.
+
+## Installation
+
+Download the Debian package for your system architecture from the
+project's GitHub Releases page and install it using your package
+manager.
+
+For example:
+
+``` sh
+sudo apt install ./ProxiLens_VERSION_linux-amd64.deb
+```
+
+Replace the filename with the package you downloaded.
+
+After installation:
+
+1.  Start **ProxiLens** from the applications menu.
+2.  Enter your Duo Integration Key, Secret Key, API hostname, and Duo
+    username.
+3.  Save the configuration and use **Check connection** to verify
+    connectivity with Duo.
+4.  Use the **System authentication** controls to install the sudo
+    and/or Polkit integration if you want to protect those
+    authentication paths.
+5.  Install or enable the GNOME extensions you want to use from **GNOME
+    extensions & power management**.
+6.  If GNOME requests it, log out and back in for extension changes to
+    take effect.
+
+The exact integrations available depend on the Linux distribution, GNOME
+version, and installed system components.
+
+## Requirements
+
+-   Linux with systemd.
+-   GNOME desktop for GNOME Shell extensions and lock-screen
+    integration.
+-   GNOME Keyring for encrypted credential storage.
+-   Linux-PAM and Polkit for the corresponding system-authentication
+    integrations.
+-   A Duo account and Duo Auth API application with its Integration Key,
+    Secret Key, API hostname, and username.
+-   Administrator privileges to install or remove system-level
+    components.
+
+The GNOME extensions are intended for compatible GNOME Shell versions.
+Check the release notes and package contents for the supported GNOME
+versions.
+
+## Security notes
+
+-   The Duo Secret Key is sensitive and must never be shared in
+    screenshots, logs, issue reports, or support requests.
+-   Duo credentials are stored encrypted using the GNOME Keyring. The
+    system service uses a separately managed root-owned configuration
+    for PAM authentication.
+-   The policy service validates local authentication requests before
+    asking Duo to authenticate them.
+-   Duo Push is the primary method. A password is used only when the
+    user explicitly selects the password option in a supported prompt.
+-   A failed or denied Duo request does not automatically grant access
+    or trigger an automatic password fallback.
+-   Installing PAM modules, changing PAM configuration, and enabling
+    system services affect system authentication. Keep a working
+    administrator session available when changing these settings.
+-   Before changing authentication configuration on a production
+    machine, ensure that you understand the recovery procedure for your
+    distribution.
 
 ## Build from source
 
-Install Go and the Linux/Fyne development dependencies listed in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), then run:
+Install the Go toolchain and the development dependencies required by
+the Fyne GUI and Linux-PAM module.
 
-```sh
+Run the project's tests:
+
+``` sh
 go test ./...
+```
+
+Build the desktop application:
+
+``` sh
 go build -trimpath -o proxilens-ui .
 ```
 
-The Debian packaging rules build and install only the desktop UI, launcher, icon, and application metadata. They do not compile or install privileged or session-integration components.
+The Debian package is built using the packaging files in `debian/` and
+the project's CI workflow. Use the repository's documented build
+workflow to produce packages for the supported architectures.
 
-## Safety boundary
+## Project components
 
-The UI and Duo API client run as the logged-in user. The application has no mechanism in this branch to authorize `sudo` or Polkit actions. A future system-authentication integration requires a separate threat model, protocol and authorization design, recovery-tested rollback, and automated testing on disposable virtual machines. It must not be added by reintroducing PAM or Polkit edits opportunistically.
+The repository contains the desktop application, Duo API client,
+privileged policy service, PAM integration, GNOME Shell extensions, Wake
+Agent, installation scripts, and Debian packaging.
 
-See [SAFE-DEVELOPMENT.md](SAFE-DEVELOPMENT.md) for the branch scope and test details.
+-   `cmd/` --- service and helper program entry points.
+-   `internal/` --- application, configuration, authentication, and
+    system-integration code.
+-   `pam/` --- ProxiLens PAM module and build support.
+-   `gnome-extension/` --- GNOME Shell extensions.
+-   `scripts/` --- installation, removal, and configuration scripts.
+-   `debian/` --- Debian package metadata and installation rules.
 
-## Safe development grant broker (Beta 6)
+## Support and contributions
 
-The development grant broker is a separate, unprivileged per-user process. It
-only stores a local test state and **must never be used to authorize sudo, PAM,
-Polkit, or any privileged operation**.
+Please report reproducible bugs and feature requests through the
+project's GitHub Issues page. Include the Linux distribution, GNOME
+Shell version, package version, and relevant error messages. **Never
+include Duo Secret Keys, passwords, or other credentials** in an issue
+report.
 
-For a source-tree test, start it in one terminal:
+## License
 
-```sh
-./proxilens-ui --grant-broker
-```
-
-Then start the desktop application in a second terminal:
-
-```sh
-./proxilens-ui
-```
-
-The GUI reads and updates the test state over a per-user Unix socket below
-`$XDG_RUNTIME_DIR/proxilens/`. Stop the broker with Ctrl+C. If the broker is
-not running, the GUI reports that it cannot connect; it does not start an
-in-process fallback.
-
-For a packaged installation, the optional systemd *user* unit is installed
-under `/usr/lib/systemd/user/`. Enable it for the current user with:
-
-```sh
-systemctl --user daemon-reload
-systemctl --user enable --now proxilens-grant-broker.service
-```
-
-Disable it with:
-
-```sh
-systemctl --user disable --now proxilens-grant-broker.service
-```
-
-This unit is a user service, not a system service. Beta 6 still makes no PAM,
-Polkit, sudoers, or system-authentication changes.
-
-
-## Beta 9.2 note
-
-See `BETA9.2-README.md` and `POLICY-SERVICE-BETA9-2.md`. The PAM material under `pam/dev/` is design-only; no PAM module is built or installed. The policy probe always reports `authorized: false`.
-
-See `BETA10.1-README.md` for the Beta 10.1 desktop workflow preview.
-
-## Beta 10.2 integration preview
-
-Beta 10.2 adds a fail-closed action-scoped policy decision model. It remains a
-non-activating engineering preview: no PAM module, Polkit agent, sudoers rule,
-or host authentication configuration is installed or changed. See
-`BETA10.2-README.md` and `BETA10.2-INTEGRATION-PREVIEW.md`.
-
-## Beta 10.3 authentication-flow preview
-
-Beta 10.3 models Duo Push as the primary method and Ubuntu password as a manual
-backup choice only after Duo cannot complete. A successful Duo result disables
-the backup control. The backup is never automatic. This preview does not yet
-perform PAM password authentication or grant system privileges; see
-`BETA10.3-AUTH-FLOW-PREVIEW.md`.
-
-## Beta 10.4 – isolated PAM diagnostic
-
-Beta 10.4 includes `cmd/proxilens-pam-test`, a standalone diagnostic for local
-Linux-PAM authentication. It is deliberately not connected to the desktop
-fallback and cannot grant privileges. See
-`docs/integration/BETA10.4-PAM-ISOLATED-TEST.md` before running it.
-
-## Beta 10.8 – Duo-PAM Staging
-
-See `BETA10.8-PAM-DUO-STAGING.md` for the isolated Duo PAM smoke test. The staging scripts do not modify the production sudo PAM stack.
-
-## Beta 10.9 sudo/PAM integration work
-
-See [Beta 10.9 integration status](BETA10.9-SUDO-PAM-INTEGRATION-STATUS.md).
-The sudoers installer is deliberately fail-closed until the real PAM module
-and authorizing policy service exist; it will not alter the live host early.
-
-Beta 10.10 direct Duo-to-PAM/sudo integration work: see `BETA10.10-SUDO-PAM-INTEGRATION.md`.
-
-## Beta 10.10.3 – zentrale Duo-Konfiguration
-
-Siehe `BETA10.10.3-DUO-CENTRAL-CONFIG.md`. Duo wird in ProxiLens gepflegt und mit `./scripts/sync-duo-root.sh` sicher an den Root-Dienst übertragen; die manuelle Doppeleingabe ist deaktiviert.
-
-
-## Beta 2.1 – Polkit PAM integration source (experimental)
-
-The source tree now contains an experimental Polkit PAM integration path.
-It is **not activated by the normal desktop installation**. It shares the
-Duo authorization broker with sudo but uses a distinct `polkit-1` caller
-identity check and a `root:polkitd` socket. The existing sudo peer check is
-kept separate.
-
-Do not activate this integration until the Go tests, PAM module build, live
-Duo allow/deny tests, explicit local-password path, GNOME Polkit prompt
-behavior, and rollback have been verified on the target Ubuntu installation.
-See `BETA2.1-POLKIT-PAM-INTEGRATION.md` for the staged procedure and limits.
-
-
-## Beta17 GNOME 50 Polkit Hotkey (Teststand)
-
-Siehe `BETA17-GNOME50-POLKIT-HOTKEY.md` für den GNOME-Shell-50-Polkit-Hotkey-Teststand. Die GNOME-Standardagenten-Registrierung bleibt bestehen; die Erweiterung ergänzt nur die ProxiLens-PAM-Eingabe.
-
-
-## Beta20 – Polkit automatic Duo selection
-
-See `BETA20-POLKIT-AUTO-DUO.md`. The GNOME 50 extension submits the existing Duo choice automatically after a 2.5-second grace period. Press `P` during that short period to choose the Ubuntu password instead. After the grace period, PAM waits for the Duo result without further keyboard input.
-
-
-## Debian package: GNOME 50 Polkit hotkey
-
-The Debian package now ships `proxilens-polkit-hotkey@local` system-wide under
-`/usr/share/gnome-shell/extensions/`. Enable it for the current desktop user
-with `gnome-extensions enable proxilens-polkit-hotkey@local`, then log out and
-back in under Wayland. See `BETA21-DEB-GNOME50.md`.
-
-
-## GNOME Shell extensions (Beta22)
-
-The Debian package ships both GNOME Shell 50 extensions:
-- `proxilens-input@local` — lock-screen Duo unlock button and status.
-- `proxilens-polkit-hotkey@local` — automatic Duo selection in ProxiLens Polkit prompts.
-
-After installing the DEB, run as the desktop user:
-`/usr/libexec/proxilens/scripts/install-gnome-extensions.sh`
-Then log out and back in under Wayland. See `BETA22-GNOME-EXTENSIONS-DEB.md`.
-
-
-## Beta23 GUI
-
-The settings GUI now manages the lock-screen Duo extension and the Polkit
-auto-Duo extension independently, with separate status, install/enable and
-remove controls. See `BETA23-GUI-BOTH-GNOME-EXTENSIONS.md`.
-
-
-## Beta24 DEB installation fixes
-
-See `BETA24-DEB-INSTALL-FIX.md`. The Polkit GNOME extension now uses GNOME's
-native pack/install registration flow; the GUI invokes the installers instead
-of enabling an unregistered system-wide extension directly. The Polkit PAM
-installer also waits briefly for the policy socket and prints service logs if
-it does not appear.
-
-
-## Beta25 systemd fix
-
-The policy service now declares `RuntimeDirectory=proxilens-policy` so systemd
-creates `/run/proxilens-policy` before namespace setup. This fixes service
-startup failures with `status=226/NAMESPACE` when `ReadWritePaths` referenced
-a directory that did not yet exist.
+See the `LICENSE` file in this repository.
