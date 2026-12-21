@@ -3,7 +3,7 @@ module github.com/local/proxilens
 go 1.27
 
 require (
-	fyne.io/fyne/v2 v2.8.4
+	fyne.io/fyne/v2 v2.8.5
 	github.com/zalando/go-keyring v0.2.9
 	modernc.org/sqlite v1.64.0
 )
